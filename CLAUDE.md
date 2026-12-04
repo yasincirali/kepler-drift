@@ -71,7 +71,8 @@ only motion rules are taken from the skills.
 
 - **ffmpeg:** not on PATH. Hyperframes needs a full ffmpeg; Remotion's compositor ffmpeg is a
   restricted build and is not enough. Put the video folder's `ffmpeg-static` on PATH when rendering:
-  `export PATH="$(dirname "$(node -p "require('ffmpeg-static')")"):$PATH"`.
+  `export PATH="$(npm run -s ffmpeg-path):$PATH"` (in the video folder).
+- Video project: `store_listing/preview_video/` (`npm ci`; README there).
 - Remotion and ffmpeg-static are **never** added to the game's dependencies; they live only in the video folder.
 - **⚠️ Everything sent to HeyGen leaves the project.** Never send real player data, account screens
   or raw recordings; use demo data.
