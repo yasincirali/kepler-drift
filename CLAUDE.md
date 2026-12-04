@@ -55,6 +55,34 @@ No Unity Editor in the cloud: the `unity` MCP and CLI do not connect there; that
 expected. Verification ladder is in the `kepler-drift-unity` skill. Repo skills live in
 `.claude/skills/`; Unity's official skills are installed as a plugin (`tool/cloud_setup.sh`).
 
+## Video and image production (owner 2026-12-04: "visuals and video for all mobile apps")
+
+Same toolset as sandık. Skills' own palettes/themes are **not** used: videos and images use
+Kepler Drift's identity (realistic space look, mission-control HUD, `docs/visual-research.md`);
+only motion rules are taken from the skills.
+
+| Task | Skill / tool |
+|---|---|
+| General video, store preview, feature announcement, Reel/Short | `remotion-motion-graphics` (Remotion) |
+| Narrated launch video | `brag` → Hyperframes (`hyperframes`, `hyperframes-cli`, `media-use`, `slideshow` …) |
+| Avatar / synthetic voice | `heygen` MCP (`.mcp.json`; OAuth: owner runs `/mcp` → heygen → sign in) |
+| Poster / static image composition | `canvas-design` |
+| Ad copy and variations | `ad-creative` |
+
+- **ffmpeg:** not on PATH. Hyperframes needs a full ffmpeg; Remotion's compositor ffmpeg is a
+  restricted build and is not enough. Put the video folder's `ffmpeg-static` on PATH when rendering:
+  `export PATH="$(npm run -s ffmpeg-path):$PATH"` (in the video folder).
+- Video project: `store_listing/preview_video/` (`npm ci`; README there).
+- Remotion and ffmpeg-static are **never** added to the game's dependencies; they live only in the video folder.
+- **⚠️ Everything sent to HeyGen leaves the project.** Never send real player data, account screens
+  or raw recordings; use demo data.
+- Voice-over: English works with Hyperframes' Kokoro voices. For the Turkish store version, sandikapp's
+  `store_listing/preview_video/scripts/seslendir_ema.py` (EMA Lightning, local GPU) can be adapted; not installed yet.
+- Hyperframes skills were copied from `heygen-com/hyperframes` (Apache 2.0) into `.claude/skills/`
+  (2026-12-04, commit ca03407); to update, copy the same folders again. `brag`, `canvas-design`,
+  `ad-creative`, `remotion-motion-graphics` live in sandikapp; the cloud setup script puts all of
+  them into `~/.claude/skills` in every thread.
+
 ## Way of working
 - Make changes without waiting for approval; summarize in Turkish at the end. The owner reviews in batches.
 - **Push hours:** weekdays 08:00–18:30 TR no push / PR / merge. No direct push to
