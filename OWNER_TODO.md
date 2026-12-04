@@ -46,3 +46,6 @@ Steps only the owner can do. Order matters.
   `harcliklarim` branch as the Matchfile comment explains.
 - The Unity side has never been opened here: URP version, the code-generated 2D
   renderer, the shader and the runtime UI Toolkit panel get verified at the first Editor open.
+
+## HeyGen MCP sign-in (2026-12-04)
+- With Claude Code open in this repo run `/mcp` → heygen → sign in (OAuth, token stays local). Only needed for avatar/voice work; never send real player data to HeyGen.
