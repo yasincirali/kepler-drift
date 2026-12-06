@@ -28,7 +28,7 @@ namespace KeplerDrift.Core
         public readonly ProbeShip Probe = new ProbeShip();
         public Mode Mode { get; private set; }
         public int Frame { get; private set; }
-        public int Fuel, Shield, SamplesTaken, Chain, Invuln;
+        public int Fuel, Shield, SamplesTaken, Chain, Invuln, RelaysLit;
         public double Heat;         // 0-100 (%)
         public double CameraY;      // top edge of the view (world px)
         public bool Docked { get; private set; }
@@ -124,6 +124,8 @@ namespace KeplerDrift.Core
                 p.Angle += w * p.Dir; p.Total += w;
                 p.X = b.X + Math.Cos(p.Angle) * p.Radius; p.Y = b.Y + Math.Sin(p.Angle) * p.Radius;
                 TangentVelocity(out p.Vx, out p.Vy);
+                // A tentative lock does not light a relay: a fuel tap that brushed the ring must not solve the puzzle.
+                if (b.Relay && !b.Lit && p.Total >= Const.Tau && (!p.Tentative || p.Confirmed)) LightRelay(b);
                 // HEAT: Venus is close to the sun; 1% per frame while locked -> burns out in ~1.7 s. This forbids taking a
                 // brake lap at Venus ("pass fast, don't linger"): on burn-out the probe is forcibly released (not perfect),
                 // the finger is "consumed" so a player still holding does not re-lock onto Venus on the same frame and burn
@@ -188,8 +190,38 @@ namespace KeplerDrift.Core
         void TryLock()
         {
             var b = NearestRing();
+            if (b == null) return;
+            // One-way ring entered against its arrow: refused, and the body is skipped for the recapture window so a held finger
+            // does not retry (and re-emit) every frame. The probe flies on along its line.
+            if (b.OneWay != 0 && EntryDir(b) != b.OneWay)
+            {
+                lastBody = b; lastBodyFrame = Frame;
+                Emit(GameEvent.WrongWay);
+                return;
+            }
             // Tentative while the hold time has not elapsed: if the finger lifts within 180 ms the lock is undone (Release).
-            if (b != null) SetLock(b, Frame - holdFrame < TapFrames);
+            SetLock(b, Frame - holdFrame < TapFrames);
+        }
+
+        // Spin direction the probe would get if it locked onto b now (cross product of position and velocity relative to b).
+        int EntryDir(Body b)
+        {
+            var p = Probe;
+            double cross = (p.X - b.X) * (p.Vy - b.Vy) - (p.Y - b.Y) * (p.Vx - b.Vx);
+            return cross >= 0 ? 1 : -1;
+        }
+
+        void LightRelay(Body b)
+        {
+            b.Lit = true; RelaysLit++;
+            Emit(GameEvent.RelayLit, RelaysLit);
+            foreach (var g in Mission.Gates)
+            {
+                if (g.Open) continue;
+                bool all = true;
+                foreach (var id in g.Relays) { var r = Mission.Find(id); if (r == null || !r.Lit) { all = false; break; } }
+                if (all) { g.Open = true; Emit(GameEvent.GateOpen); }
+            }
         }
 
         void SetLock(Body b, bool tentative)
@@ -198,7 +230,7 @@ namespace KeplerDrift.Core
             double rx = p.X - b.X, ry = p.Y - b.Y, vx = p.Vx - b.Vx, vy = p.Vy - b.Vy;
             // Spin direction from the cross product of the incoming velocity: the probe orbits in whichever direction it entered
             // the ring. With a fixed direction a probe arriving from the other side would swing 180° on lock (a "U-turn" in the prototype).
-            double cross = rx * vy - ry * vx;
+            double cross = rx * vy - ry * vx;   // same rule as EntryDir (kept inline: SetLock also serves the constructor and TestLock)
             p.Lock = b; p.Angle = Math.Atan2(ry, rx); p.Radius = Math.Max(b.R + 6, Hyp(rx, ry)); p.TargetR = b.RingR;
             p.Dir = cross >= 0 ? 1 : -1; p.Total = 0; p.LockFrame = 0; p.Tentative = tentative; p.Confirmed = false;
             p.SavedX = p.X; p.SavedY = p.Y; p.SavedVx = p.Vx; p.SavedVy = p.Vy;
@@ -283,6 +315,19 @@ namespace KeplerDrift.Core
                     p.X = b.X + nx * (b.R + 4); p.Y = b.Y + ny * (b.R + 4);
                     Bounce(nx, ny, 0.5); LoseShield(GameEvent.Hit);
                     if (Mode != Mode.Play) return;
+                }
+            }
+            // Closed gate: crossing its line this frame (previous position = current minus velocity) bounces back. Vertical
+            // speed is halved and reversed, horizontal kept, 3 px pushback so the next frame does not cross again. No shield loss.
+            double prevY = p.Y - p.Vy;
+            foreach (var g in Mission.Gates)
+            {
+                if (g.Open || p.X < g.X1 || p.X > g.X2) continue;
+                if ((prevY - g.Y) * (p.Y - g.Y) <= 0 && prevY != g.Y)
+                {
+                    double side = prevY > g.Y ? 1 : -1;
+                    p.Y = g.Y + side * 3; p.Vy = -p.Vy * 0.5;
+                    Emit(GameEvent.GateBlocked);
                 }
             }
             var s = Mission.Station;

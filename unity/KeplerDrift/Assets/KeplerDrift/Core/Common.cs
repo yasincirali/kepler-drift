@@ -45,7 +45,11 @@ namespace KeplerDrift.Core
         Sample,       // sample (Value = samples collected)
         Brake,        // brake: every half second on extra laps
         Dock,         // dock: soft landing
-        SignalLost    // lost: shield gone or probe fell out of frame
+        SignalLost,   // lost: shield gone or probe fell out of frame
+        RelayLit,     // relay lit after a full lap (Value = relays lit so far)
+        GateOpen,     // every relay of a gate is lit: the gate opens
+        GateBlocked,  // free probe hit a closed gate: bounced back, no shield loss
+        WrongWay      // one-way ring entered against its arrow: lock refused
     }
 
     public struct EventRecord

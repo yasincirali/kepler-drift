@@ -4,7 +4,7 @@ using System;
 
 namespace KeplerDrift.Core
 {
-    public enum BodyKind { Earth, Moon, Venus, Rock, Mars }
+    public enum BodyKind { Earth, Moon, Venus, Rock, Mars, Relay }
 
     // Rail: circle of radius R centred on (Cx, Cy), W radians per frame. Velocity comes from the derivative: a locked probe
     // inherits the body's velocity, otherwise a probe released from the Moon would "forget" the Moon's motion and the
@@ -27,6 +27,16 @@ namespace KeplerDrift.Core
         public readonly bool Hot;     // Venus: heat builds while locked (forbids taking a brake lap)
         public readonly Rail Rail;    // null = fixed
         public double X, Y, Vx, Vy;
+
+        // Puzzle layer (2026-12-06, owner: "new dynamics, puzzles, a story"). Set by the mission after construction so the
+        // existing bodies keep their constructor.
+        // Relay: a small satellite that lights after ONE full lap while locked. Why a full lap and not a touch: the lap is the
+        // skill the game already teaches (it is also the brake lap), so the puzzle asks "in which order, and when" without a new
+        // input. Lit relays open gates (Mission.Gates).
+        public bool Relay, Lit;
+        // One-way ring: +1 / -1 = the only spin direction the ring accepts (Probe.Dir convention), 0 = any. Entering the other
+        // way refuses the lock (no shield loss: it is a reading puzzle, the crash into the body is the real punishment).
+        public int OneWay;
 
         public Body(string id, string name, BodyKind kind, double x, double y, double r, bool hot = false, Rail rail = null)
         {

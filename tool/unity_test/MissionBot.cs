@@ -194,6 +194,63 @@ static class MissionBot
         Check(z.Shield == 0 && z.Mode == Mode.Lost, "three hits: shield 0 -> lost (" + z.Shield + ")");
     }
 
+    // Puzzle layer (2026-12-06): relay lit by a full lap only, tentative lock never lights, closed gate bounces without shield
+    // loss, gate opens when every relay is lit and then lets the probe through, one-way ring refuses the wrong direction once
+    // per recapture window and accepts the right one.
+    static void Puzzle()
+    {
+        var e = new OrbitEngine(Mission.Relay());
+        var a = e.Mission.Find("relay-a"); var b = e.Mission.Find("relay-b"); var g = e.Mission.Gates[0];
+        e.TestLock("relay-a"); e.TakeEvents();
+        for (int i = 0; i < 60; i++) e.Step();
+        Check(!a.Lit, "relay: half a lap does not light it");
+        for (int i = 0; i < 80; i++) e.Step();
+        var ev = e.TakeEvents();
+        Check(a.Lit && e.RelaysLit == 1 && ev.Any(o => o.Kind == GameEvent.RelayLit && o.Value == 1), "relay: full lap lights it, RELAY ONLINE 1");
+        Check(!g.Open && !ev.Any(o => o.Kind == GameEvent.GateOpen), "gate stays closed with 1 of 2 relays");
+
+        // Closed gate: free probe flying up through it bounces back down, shield unchanged.
+        e.TestPlaceProbe(200, g.Y + 10, 0, -4); e.TakeEvents();
+        for (int i = 0; i < 6; i++) e.Step();
+        ev = e.TakeEvents();
+        Check(e.Probe.Y > g.Y && e.Probe.Vy > 0 && e.Shield == 3 && ev.Any(o => o.Kind == GameEvent.GateBlocked), "closed gate bounces back, no shield loss");
+
+        // Tentative lock (finger lifted as a tap) on relay B: never lights even if it lasted.
+        var t = new OrbitEngine(Mission.Relay());
+        var tb = t.Mission.Find("relay-b");
+        t.TestPlaceProbe(tb.X - tb.RingR - 2, tb.Y, 0, -3);
+        t.Hold();
+        for (int i = 0; i < 5; i++) t.Step();
+        t.Release(true);
+        Check(!tb.Lit && !t.Probe.Locked, "tap on a relay ring: lock undone, relay stays dark");
+
+        // Second relay: gate opens, probe now passes.
+        e.TestLock("relay-b"); e.TakeEvents();
+        for (int i = 0; i < 140; i++) e.Step();
+        ev = e.TakeEvents();
+        Check(b.Lit && g.Open && ev.Any(o => o.Kind == GameEvent.GateOpen), "both relays lit -> GATE OPEN");
+        e.TestPlaceProbe(200, g.Y + 10, 0, -4);
+        for (int i = 0; i < 6; i++) e.Step();
+        Check(e.Probe.Y < g.Y && e.Probe.Vy < 0, "open gate lets the probe through");
+
+        // One-way ring (Vesta, +1). Probe at the ring's left edge moving up: cross = (-R)*(-3) - 0 > 0 -> Dir +1 (accepted);
+        // moving down -> Dir -1 (refused).
+        var w = new OrbitEngine(Mission.Relay());
+        var v = w.Mission.Find("vesta");
+        w.TestPlaceProbe(v.X - v.RingR, v.Y, 0, 3); w.TakeEvents();
+        w.Hold();
+        var wev = w.TakeEvents();
+        Check(!w.Probe.Locked && wev.Count(o => o.Kind == GameEvent.WrongWay) == 1, "one-way ring: wrong direction refused, WRONG WAY");
+        for (int i = 0; i < 10; i++) { w.TestPlaceProbe(v.X - v.RingR, v.Y, 0, 3); w.Step(); }
+        Check(!w.Probe.Locked && !w.TakeEvents().Any(o => o.Kind == GameEvent.WrongWay), "held finger does not retry every frame");
+        var r = new OrbitEngine(Mission.Relay());
+        var rv = r.Mission.Find("vesta");
+        r.TestPlaceProbe(rv.X - rv.RingR, rv.Y, 0, -3);
+        r.Hold();
+        Check(r.Probe.Locked && r.Probe.Lock == rv && r.Probe.Dir == 1, "one-way ring: right direction locks");
+        Check(!e.Mission.Bodies.Any(x => double.IsNaN(x.X)) && Mission.Mars().Gates.Count == 0, "Mars mission has no gates (unchanged)");
+    }
+
     static int Main()
     {
         Console.OutputEncoding = System.Text.Encoding.UTF8;
@@ -211,6 +268,7 @@ static class MissionBot
         Check(m1.Docked && s1[0] && !s1[1] && !s1[2], "stars: no samples and fuel 1 -> dock only (" + string.Join(",", s1) + ")");
         Check(!new OrbitEngine(Mission.Mars()).Stars().Any(x => x), "no stars before docking");
         Console.WriteLine("[station, lost]"); FastStation(); SignalLost();
+        Console.WriteLine("[puzzle: relay, gate, one-way]"); Puzzle();
         Console.WriteLine("[determinism]");
         var b = FirstLeg(false);
         for (int i = 0; i < 300; i++) { a.Step(); b.Step(); }

@@ -22,6 +22,18 @@ namespace KeplerDrift.Core
         public SamplePod(double x, double y) { X = x; Y = y; }
     }
 
+    // Gate: a horizontal barrier across the lane, closed until every listed relay is lit. Horizontal only: the game scrolls
+    // upward, so a horizontal line is always "the wall ahead" and reads at a glance; slanted gates were not needed by any mission.
+    // A closed gate bounces a free-flying probe back without costing a shield (puzzle, not a hazard). A probe locked on a ring is
+    // not checked: missions keep rings clear of gates.
+    public sealed class Gate
+    {
+        public readonly double X1, X2, Y;
+        public readonly string[] Relays;
+        public bool Open;
+        public Gate(double x1, double x2, double y, params string[] relays) { X1 = x1; X2 = x2; Y = y; Relays = relays; }
+    }
+
     public sealed class Rock
     {
         public double X, Y, Vx, S, Rot, Spin;
@@ -39,6 +51,7 @@ namespace KeplerDrift.Core
         public Station Station;
         public readonly List<SamplePod> Samples = new List<SamplePod>();
         public readonly List<Rock> Rocks = new List<Rock>();
+        public readonly List<Gate> Gates = new List<Gate>();
         public string StartId;
 
         public Body Find(string id)
@@ -76,6 +89,27 @@ namespace KeplerDrift.Core
             m.Samples.Add(new SamplePod(336, 628));
             AsteroidBelt(m);
             foreach (var b in m.Bodies) b.RailStep(0);
+            return m;
+        }
+
+        // RELAY: the first puzzle mission (2026-12-06). Two relays on opposite sides, a gate across the lane, Mars and the base
+        // behind it. Lesson: a full lap lights a relay; the order is free here (the left one is on the way, the right one makes
+        // the player turn back across the lane). Vesta is a one-way ring (clockwise only on screen, Dir +1) right after the gate:
+        // the first "read the arrow" moment. Numbers are first-pass tuning, checked by MissionBot, not yet play-tested.
+        public static Mission Relay()
+        {
+            var m = new Mission { Id = "relay", Name = "MISSION 4 · RELAY", StartId = "earth", WorldH = 1900 };
+            m.Bodies.Add(new Body("earth", "EARTH", BodyKind.Earth, 210, 1700, 34));
+            m.Bodies.Add(new Body("relay-a", "RELAY A", BodyKind.Relay, 100, 1390, 10) { Relay = true });
+            m.Bodies.Add(new Body("relay-b", "RELAY B", BodyKind.Relay, 320, 1170, 10) { Relay = true });
+            m.Bodies.Add(new Body("vesta", "VESTA", BodyKind.Rock, 150, 760, 15) { OneWay = 1 });
+            m.Bodies.Add(new Body("mars", "MARS", BodyKind.Mars, 230, 420, 40));
+            m.Gates.Add(new Gate(0, 420, 960, "relay-a", "relay-b"));
+            m.Station = new Station("MARS BASE", 350, 300);
+            m.Route.AddRange(new[] { "earth", "relay-a", "relay-b", "vesta", "mars", "station" });
+            m.Samples.Add(new SamplePod(160, 1520));
+            m.Samples.Add(new SamplePod(240, 1060));
+            m.Samples.Add(new SamplePod(300, 600));
             return m;
         }
 
