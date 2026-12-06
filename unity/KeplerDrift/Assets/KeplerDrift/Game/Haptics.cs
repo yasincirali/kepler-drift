@@ -23,6 +23,10 @@ namespace KeplerDrift.Game
                 case GameEvent.Hit: Vibrate(40); break;           // shield -1
                 case GameEvent.SignalLost: Vibrate(80); break;
                 case GameEvent.Dock: Vibrate(30, 60, 30); break;  // double pulse: docking
+                case GameEvent.RelayLit: Vibrate(15); break;      // same weight as a burn: progress, not reward
+                case GameEvent.GateOpen: Vibrate(20, 40, 40); break;   // light then heavy: the door gives way
+                case GameEvent.GateBlocked: Vibrate(25); break;   // lighter than Hit: no shield lost
+                case GameEvent.WrongWay: Vibrate(10, 50, 10); break;   // two taps: "no"
             }
         }
 

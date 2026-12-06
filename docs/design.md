@@ -70,3 +70,21 @@ experience is in Unity; recommendation: Unity.
 
 ## English name (decided 1 Nov 2026): Kepler Drift
 Candidates considered: Probe One, Slingshot Probe, Perigee (taken by a browser and a PC game), Tangent. "Orbit" is taken (Highkey Games).
+
+## Puzzle layer and story (2026-12-06, owner: "can new dynamics, puzzles, a story be added?")
+Iterative rounds; each round = 6–8 ideas, three questions each (really needed? marketable? fits one finger + real space +
+three channels?), then build the YES items. Round records live outside the repo (project files, Turkish).
+
+Round 1 built (Core + MissionBot, view in Unity next):
+- **Relay + gate.** A relay is a small satellite that lights after one full lap while locked (a tentative tap-lock never
+  lights it). A gate is a horizontal barrier, closed until all its relays are lit; a closed gate bounces the probe back
+  without a shield loss. Puzzle = which relays, in what order, from which side. No new input.
+- **One-way ring.** A body may accept only one spin direction; entering against the arrow refuses the lock ("WRONG WAY",
+  no shield loss; the crash into the body is the real cost). Teaches reading the entry side.
+- Test mission `Mission.Relay()` ("MISSION 4 · RELAY"): two relays, one gate, a one-way Vesta, Mars base. First-pass numbers.
+- Events `RelayLit`, `GateOpen`, `GateBlocked`, `WrongWay`, each with sound + haptic + HUD text.
+
+Later (not built): flyby slingshot (short boost inside a ring without locking; must not become a gravity simulation),
+daily one-shot puzzle with a shareable result grid (with Deep Space's daily seed), photo pass on the terminator.
+Rejected: light-speed input delay (breaks the one-finger feel), branching dialogue (breaks the arcade rhythm).
+Story: told as short mission-log lines between missions and in codex cards, no cutscenes; tone is the owner's call.

@@ -122,6 +122,10 @@ namespace KeplerDrift.Game
                 case GameEvent.Hit: t = Strings.Get("hit"); c = Amber; break;
                 case GameEvent.TooFast: t = Strings.Get("too_fast"); c = Amber; break;
                 case GameEvent.Dock: t = Strings.Get("soft_landing"); c = Color.white; break;
+                case GameEvent.RelayLit: t = Strings.Get("relay_lit") + " " + ev.Value; break;
+                case GameEvent.GateOpen: t = Strings.Get("gate_open"); c = Color.white; break;
+                case GameEvent.GateBlocked: t = Strings.Get("gate_closed"); c = Amber; break;
+                case GameEvent.WrongWay: t = Strings.Get("wrong_way"); c = Amber; break;
             }
             if (t == null) return;
             toast.text = t; toast.style.color = c; toastFrames = 70;

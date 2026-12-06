@@ -86,6 +86,17 @@ namespace KeplerDrift.Game
                     for (int i = 0; i < 3; i++) Add(Wave.Triangle, new[] { 523.25, 659.25, 783.99 }[i], 0.5, 0.11, 0.42 + i * 0.12, 0, 0.01);
                     // TODO ping: 1320 Hz on each earned star when the star panel opens (on the same beat as the Hud star order)
                     break;
+                // Puzzle events (2026-12-06). Relay: a rising two-note "handshake" whose root climbs with each lit relay, so the
+                // last one sounds like a resolution. Gate: low sweep up (a heavy door unlocking). Blocked: dull thud, softer than
+                // Hit (no shield lost). Wrong way: two short descending blips, a "denied" beep the player learns in one try.
+                case GameEvent.RelayLit:
+                    Add(Wave.Sine, Penta(ev.Value - 1), 0.12, 0.12); Add(Wave.Sine, Penta(ev.Value + 1), 0.18, 0.12, 0.09); break;
+                case GameEvent.GateOpen:
+                    Add(Wave.Saw, 70, 0.5, 0.12, 0, 140); Add(Wave.Triangle, 523.25, 0.4, 0.08, 0.3); Add(Wave.Triangle, 783.99, 0.4, 0.08, 0.38); break;
+                case GameEvent.GateBlocked:
+                    Add(Wave.Sine, 80, 0.18, 0.35, 0, 50); break;
+                case GameEvent.WrongWay:
+                    Add(Wave.Triangle, 660, 0.06, 0.1); Add(Wave.Triangle, 440, 0.08, 0.1, 0.08); break;
                 case GameEvent.SignalLost:   // lost: hum cuts hard (a disconnection feel), 80->45 Hz saw "power loss"
                     humTarget = 0; hum = 0; crackleTarget = 0;
                     Add(Wave.Saw, 80, 0.65, 0.15, 0, 45); break;   // TODO lowpass 2000->100
