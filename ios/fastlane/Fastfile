@@ -142,6 +142,16 @@ platform :ios do
       build_configurations: ["Release"]
     )
 
+    # App icon (2026-12-07): ASC rejected the first upload ("Missing app icon", 1024 px Any Appearance). Unity's generated
+    # AppIcon.appiconset is replaced by ours: one 1024 px RGB image (no alpha), Xcode derives every size from it (single-size
+    # catalog, Xcode 14+). Source ios/AppIcon.appiconset, placeholder from tool/icon/make_placeholder.py.
+    our_icon = File.expand_path("../AppIcon.appiconset", __dir__)
+    unity_icon = Dir.glob(File.join(dir, "**", "AppIcon.appiconset")).first
+    UI.user_error!("AppIcon.appiconset not found in the Unity Xcode project") unless unity_icon
+    FileUtils.rm_rf(unity_icon)
+    FileUtils.cp_r(our_icon, unity_icon)
+    UI.message("App icon set copied: #{unity_icon}")
+
     # Version name from Unity (CiBuild.Version -> Info.plist), number from the TestFlight sequence.
     version = get_info_plist_value(path: plist, key: "CFBundleShortVersionString").to_s
     UI.user_error!("No CFBundleShortVersionString in Info.plist") if version.empty?
