@@ -25,15 +25,12 @@ Steps only the owner can do. Order matters.
    `codebase-memory-mcp cli index_repository --repo-path "<path>"`.
 
 ## 3. TestFlight
-6. **GitHub secrets** (same values as Birdie Smash): `UNITY_LICENSE`, `UNITY_EMAIL`,
-   `UNITY_PASSWORD`, `APPLE_ID`, `APPLE_TEAM_ID`, `ITC_TEAM_ID`, `ASC_KEY_ID`,
-   `ASC_ISSUER_ID`, `ASC_KEY_CONTENT`, `MATCH_GIT_URL`, `MATCH_GIT_BASIC_AUTH`,
-   `MATCH_PASSWORD` (match branch `keplerdrift`; password same as
-   Harçlıklarım/Birdie: Apple's 3-distribution-certificate limit).
-7. **Apple Developer › Identifiers**: `com.keplerdrift.app`.
-8. **App Store Connect › Apps › +**: name "Kepler Drift", bundle id above, SKU
-   `keplerdrift`, primary language English, category Games › Arcade. TestFlight Test Information.
-9. Actions › "iOS — Setup Match (one-time)" → then the first merge to `main` uploads a TF build.
+6. **GitHub secrets** (same values as Birdie Smash; done 7 Dec 2026): `UNITY_LICENSE`, `UNITY_EMAIL`,
+   `UNITY_PASSWORD`, `APPLE_ID`, `APPLE_TEAM_ID`, `ITC_TEAM_ID`, `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_CONTENT`,
+   `MATCH_GIT_URL`, `MATCH_GIT_BASIC_AUTH`, `MATCH_PASSWORD` (shared match branch `harcliklarim`, its password).
+7. **App Store Connect › Apps › +**: name "Kepler Drift", bundle id `com.keplerdrift.app`, SKU `keplerdrift`, primary
+   language English, category Games › Arcade. The App ID itself is registered by the setup job (step 8) if missing.
+8. Actions › "iOS — Setup Match (one-time)" (Claude can start it) → then a merge to `main` uploads a TF build.
 
 ## Later
 - Ad mediation (LevelPlay/AdMob) and IAP products: once the v1 scope is final.
