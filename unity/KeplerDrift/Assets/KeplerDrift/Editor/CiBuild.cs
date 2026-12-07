@@ -119,6 +119,24 @@ namespace KeplerDrift.EditorTools
             if (p != null && p.intValue != 2) { p.intValue = 2; so.ApplyModifiedProperties(); Debug.Log("Kepler Drift: input set to 'Both'"); }
         }
 
+        // CoreHaptics for the long signal pulse (Plugins/iOS/KeplerNative.mm, 2026-12-07). Linked explicitly: Unity's generated
+        // project does not rely on module auto-linking for plugin sources, and a missing framework fails only at link time on the
+        // macOS runner. Weak link: the .mm checks @available and falls back to UIKit impacts. PBXProject exists only with the iOS
+        // module (#if UNITY_IOS); a failure here is a warning, not a broken build (the fallback path still compiles).
+        static void LinkFrameworks(string xcode)
+        {
+#if UNITY_IOS
+            try
+            {
+                var pp = UnityEditor.iOS.Xcode.PBXProject.GetPBXProjectPath(xcode);
+                var proj = new UnityEditor.iOS.Xcode.PBXProject(); proj.ReadFromFile(pp);
+                proj.AddFrameworkToProject(proj.GetUnityFrameworkTargetGuid(), "CoreHaptics.framework", true);
+                proj.WriteToFile(pp);
+            }
+            catch (Exception e) { Debug.LogWarning("Kepler Drift: CoreHaptics not linked: " + e.Message); }
+#endif
+        }
+
         public static void iOS()
         {
             string path = Arg("-customBuildPath") ?? "build/iOS/iOS";
@@ -137,6 +155,7 @@ namespace KeplerDrift.EditorTools
                 if (rep.summary.result != BuildResult.Succeeded) throw new Exception("BuildPlayer: " + rep.summary.result + ", errors " + rep.summary.totalErrors);
                 PlistKey(Path.Combine(path, "Info.plist"), "ITSAppUsesNonExemptEncryption", "<false/>");
                 PlistKey(Path.Combine(path, "Info.plist"), "CADisableMinimumFrameDurationOnPhone", "<true/>");   // ProMotion (Apple requirement)
+                LinkFrameworks(path);
                 Debug.Log("Kepler Drift iOS Xcode project: " + path);
                 EditorApplication.Exit(0);
             }
