@@ -38,7 +38,7 @@ Steps only the owner can do. Order matters.
   screen (code prepares it, you approve the text).
 
 ## Known gaps (code side, to check at the first Unity open)
-- No app icon yet (1024 px); ASC may reject the upload. `Editor/CiBuild.cs` TODO.
+- App icon is a placeholder (planet + orbit, `ios/AppIcon.appiconset`, made by `tool/icon/make_placeholder.py`). Pick the final icon; replace the 1024 px PNG (RGB, no alpha).
 - Match branch `keplerdrift`; if the Apple certificate limit is full, switch to the
   `harcliklarim` branch as the Matchfile comment explains.
 - The Unity side has never been opened here: URP version, the code-generated 2D

@@ -215,7 +215,7 @@ namespace KeplerDrift.EditorTools
             // jump into the first frame (Apple HIG: the launch screen resembles the first frame).
             PlayerSettings.SplashScreen.show = false; PlayerSettings.SplashScreen.showUnityLogo = false;
             PlayerSettings.SplashScreen.backgroundColor = new Color32(0x05, 0x07, 0x0d, 0xff);
-            // TODO(icon): once Assets/KeplerDrift/Icon/AppIcon.png (1024, no alpha) exists, SetIconsForTargetGroup(Unknown, …).
+            // Icon: fastlane beta_unity replaces Unity's AppIcon.appiconset with ios/AppIcon.appiconset (2026-12-07).
         }
 #pragma warning restore 618
 
