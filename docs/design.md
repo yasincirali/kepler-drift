@@ -88,3 +88,18 @@ Later (not built): flyby slingshot (short boost inside a ring without locking; m
 daily one-shot puzzle with a shareable result grid (with Deep Space's daily seed), photo pass on the terminator.
 Rejected: light-speed input delay (breaks the one-finger feel), branching dialogue (breaks the arcade rhythm).
 Story: told as short mission-log lines between missions and in codex cards, no cutscenes; tone is the owner's call.
+
+Round 2 built (2026-12-07, owner: "story + graphics, animation, sfx, vfx; vibration must feel satisfying"):
+- **Signal beat** on the RELAY docking card: scrolling waveform, typed log, radio static, and the 3-short-1-long pulse on
+  sound + haptic + HUD from one shared `Core/SignalPattern` (frame based, so the three channels cannot drift apart).
+  Plays three times, then the card goes quiet. Opening log line on each mission (non-blocking).
+- **Campaign:** docking moves to the next mission (MARS -> RELAY -> MARS); RELAY is now playable.
+- **Puzzle visuals:** closed gate = thick amber line with a moving light sweep + label; open = fades thin cyan in 0.45 s.
+  Relay lap progress arc on the ring, lit relay halo. One-way ring chevrons travel in the allowed direction, flash amber on
+  WRONG WAY. Reduced motion: no sweep, no travel, no shake; flashes stay.
+- **VFX** (`Game/Fx.cs`, pooled, no allocation after Awake): bursts, expanding rings, trauma camera shake for lock, perfect
+  (grows with chain), burn flame cone, hit, heat, sample, dock, lost, relay, gate open/blocked, wrong way.
+- **Haptics are real now** (they were a stub): `Plugins/iOS/KeplerNative.mm` UIKit impacts by pulse length + Core Haptics
+  continuous event for the long signal pulse; Android waveform with amplitude. Patterns mirror the sound rhythm
+  (Haptics.cs header has the principles).
+- **Compile gate:** `tool/unity_test/compile/compile.sh` compiles Core + Game against Unity module DLLs in CI.

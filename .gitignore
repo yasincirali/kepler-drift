@@ -8,6 +8,7 @@ unity/**/Logs/
 unity/**/UserSettings/
 unity/**/MemoryCaptures/
 *.csproj
+!tool/unity_test/compile/Compile.csproj
 *.sln
 .vs/
 .idea/

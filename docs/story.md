@@ -27,6 +27,8 @@ richer (more pulses, then a carrier tone, then something like a reply).
    have never seen.
 6. **TRAPPIST-1.** Open: the two probes travel together (Deep Space framing). Ending kept open for live updates.
 
-## First lines (draft)
+## First lines (in the build since 2026-12-07)
+The first beat currently lands on MISSION 4 · RELAY (the relays "come online and pick it up"); it moves to the System 1
+frontier mission once that mission exists.
 - Mission 1, Moon: `> Launch nominal. Telemetry clean.`
 - Frontier, System 1: `> Pulse detected beyond Mars.` / `> 3 short, 1 long. Repeating.` / `> Not natural. Bearing: Jupiter.`
