@@ -13,7 +13,7 @@ namespace KeplerDrift.Game
     public sealed class Hud : MonoBehaviour
     {
         public Font monoFont;   // TODO: IBM Plex Mono (OFL) under Assets/KeplerDrift/Fonts; when empty, Unity's built-in font
-        public Action OnRetry; public Action<bool> OnMuteChanged;
+        public Action OnRetry, OnNext; public Action<bool> OnMuteChanged;
 
         static readonly Color Cyan = new Color(0x7f / 255f, 0xd8 / 255f, 1f), Amber = new Color(1f, 0xb3 / 255f, 0x47 / 255f);
 
@@ -21,6 +21,16 @@ namespace KeplerDrift.Game
         Label title, shield, speed, speedNote, fuel, heatLabel, sample, hint, toast, endTitle, endSub, stars;
         VisualElement heatBar, heatFill; Button retryButton, soundButton;
         int toastFrames, hintFrames; bool muted; OrbitEngine e;
+        // Story (2026-12-07, docs/story.md): one typed log line as the mission opens, and on a Signal mission's docking card a
+        // scrolling waveform + typed log under the stars. Typed at 40 chars/s (reading pace, motion plan 2026-12-07); a tap on the
+        // card completes it at once, and the button never waits for the typing. Instant with reduced motion (typing is motion).
+        const int WaveBars = 24;
+        Label storyLine, storyText; VisualElement signalBox; readonly VisualElement[] bars = new VisualElement[WaveBars];
+        int storyFrames; string storyFull = ""; bool storySkip;
+        // Card motion (plan table, docs/sound-and-feel.md): enter 280 ms ease-out (title 0, stars 80 ms apart, button last), exit
+        // 160 ms ease-in; buttons answer the finger with a spring (0.96 and back). Unscaled time: hit-stop must not stall the UI.
+        VisualElement card; float cardShownAt = -1, cardExitAt = -1; bool lastPlay = true;
+        Spring retryPress, soundPress; bool retryDown, soundDown; bool rm;
 
         void Awake()
         {
@@ -34,7 +44,20 @@ namespace KeplerDrift.Game
             if (monoFont == null) monoFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
         }
 
-        public void Begin(OrbitEngine engine) { e = engine; hintFrames = 0; toastFrames = 0; if (built) endPanel.style.display = DisplayStyle.None; }
+        public void Begin(OrbitEngine engine)
+        {
+            e = engine; hintFrames = 0; toastFrames = 0; storyFrames = 0; storySkip = false;
+            storyFull = engine.Mission.StoryBefore != null ? Strings.Get(engine.Mission.StoryBefore) : "";
+            // Exit: the card leaves in 160 ms ease-in over the new mission instead of vanishing (Sync runs it).
+            if (built && endPanel.style.display == DisplayStyle.Flex) { cardExitAt = Time.unscaledTime; endPanel.pickingMode = PickingMode.Ignore; }
+        }
+
+        static string Typed(string full, int frames, bool reduceMotion)
+        {
+            if (reduceMotion || frames < 0) return frames < 0 ? "" : full;
+            int n = Mathf.Min(full.Length, (int)(frames * Timing.StoryCharsPerSecond / 60f));
+            return full.Substring(0, n);
+        }
 
         void Build()
         {
@@ -47,6 +70,8 @@ namespace KeplerDrift.Game
 
             title = Text(area, 12, true); title.style.position = Position.Absolute; title.style.left = 18; title.style.top = 22; title.style.letterSpacing = 2.5f;
             shield = Text(area, 12, true); shield.style.position = Position.Absolute; shield.style.right = 18; shield.style.top = 22;
+            storyLine = Text(area, 11, false, "", 0.9f); storyLine.style.position = Position.Absolute; storyLine.style.left = 18; storyLine.style.right = 18;
+            storyLine.style.top = 44; storyLine.style.whiteSpace = WhiteSpace.Normal; storyLine.style.color = Cyan;
 
             // Sound button: >= 44 pt touch target (HIG); it was 32 px in the prototype, enlarged.
             soundButton = new Button(() => { muted = !muted; OnMuteChanged?.Invoke(muted); WriteSound(); });
@@ -74,15 +99,27 @@ namespace KeplerDrift.Game
 
             endPanel = new VisualElement(); endPanel.style.position = Position.Absolute; endPanel.style.left = 0; endPanel.style.right = 0; endPanel.style.top = 0; endPanel.style.bottom = 0;
             endPanel.style.backgroundColor = new Color(3 / 255f, 5 / 255f, 10 / 255f, 0.72f); endPanel.style.justifyContent = Justify.Center; endPanel.style.alignItems = Align.Center;
-            var card = new VisualElement(); card.style.width = 300; card.style.paddingTop = 28; card.style.paddingBottom = 22; card.style.alignItems = Align.Center;
+            card = new VisualElement(); card.style.width = 300; card.style.paddingTop = 28; card.style.paddingBottom = 22; card.style.alignItems = Align.Center;
             card.style.backgroundColor = new Color(8 / 255f, 14 / 255f, 26 / 255f, 0.9f); Border(card, Cyan, 0.9f); endPanel.Add(card);
             endTitle = Text(card, 22, true); endTitle.style.letterSpacing = 4;
             stars = Text(card, 28, true); stars.style.marginTop = 16;
             endSub = Text(card, 10, false, "", 0.7f); endSub.style.marginTop = 6; endSub.style.whiteSpace = WhiteSpace.Normal; endSub.style.unityTextAlign = TextAnchor.MiddleCenter;
-            retryButton = new Button(() => OnRetry?.Invoke()) { text = Strings.Get("retry") };
+            signalBox = new VisualElement(); signalBox.style.marginTop = 14; signalBox.style.alignItems = Align.Center; signalBox.style.width = 260; card.Add(signalBox);
+            var waveRow = new VisualElement(); waveRow.style.flexDirection = FlexDirection.Row; waveRow.style.alignItems = Align.Center; waveRow.style.height = 28;
+            signalBox.Add(waveRow);
+            for (int i = 0; i < WaveBars; i++)
+            {
+                var b = new VisualElement(); b.style.width = 4; b.style.marginLeft = b.style.marginRight = 2; b.style.height = 3;
+                b.style.backgroundColor = Cyan; waveRow.Add(b); bars[i] = b;
+            }
+            storyText = Text(signalBox, 11, false, "", 1f); storyText.style.marginTop = 10; storyText.style.whiteSpace = WhiteSpace.Normal;
+            storyText.style.color = Cyan; storyText.style.width = 260;
+            retryButton = new Button(() => { if (e != null && e.Mode == Mode.Done) OnNext?.Invoke(); else OnRetry?.Invoke(); }) { text = Strings.Get("retry") };
             retryButton.style.width = 150; retryButton.style.height = 44; retryButton.style.marginTop = 20; retryButton.style.fontSize = 14;   // 44 pt (HIG)
             retryButton.style.backgroundColor = Color.clear; retryButton.style.color = Color.white; Border(retryButton, Cyan, 0.9f);
             card.Add(retryButton);
+            Press(retryButton, d => retryDown = d); Press(soundButton, d => soundDown = d);
+            card.RegisterCallback<PointerDownEvent>(_ => storySkip = true);   // tap completes the typed log
             endPanel.style.display = DisplayStyle.None; root.Add(endPanel);
             built = true;
         }
@@ -99,6 +136,25 @@ namespace KeplerDrift.Game
             if (bold) l.style.unityFontStyleAndWeight = FontStyle.Bold;
             l.style.color = new Color(1, 1, 1, alpha); l.style.marginLeft = l.style.marginRight = l.style.paddingLeft = l.style.paddingRight = 0;
             parent.Add(l); return l;
+        }
+
+        static void Press(VisualElement b, System.Action<bool> set)
+        {
+            b.RegisterCallback<PointerDownEvent>(_ => set(true), TrickleDown.TrickleDown);
+            b.RegisterCallback<PointerUpEvent>(_ => set(false)); b.RegisterCallback<PointerLeaveEvent>(_ => set(false));
+            b.RegisterCallback<PointerCancelEvent>(_ => set(false));
+        }
+
+        void SyncMotion()
+        {
+            float dt = Time.unscaledDeltaTime;
+            if (retryPress.Value == 0) retryPress.Snap(1); if (soundPress.Value == 0) soundPress.Snap(1);   // first frame
+            retryPress.Step(retryDown ? 0.96f : 1f, Timing.ButtonSettle, 0.7f, dt);
+            soundPress.Step(soundDown ? 0.96f : 1f, Timing.ButtonSettle, 0.7f, dt);
+            float rs = rm ? 1 : retryPress.Value, ss = rm ? 1 : soundPress.Value;
+            retryButton.style.scale = new Scale(new Vector3(rs, rs, 1)); soundButton.style.scale = new Scale(new Vector3(ss, ss, 1));
+            // Reduced motion: the press still shows, as a brightness change instead of a scale.
+            retryButton.style.backgroundColor = rm && retryDown ? new Color(Cyan.r, Cyan.g, Cyan.b, 0.25f) : Color.clear;
         }
 
         static void Border(VisualElement el, Color c, float alpha)
@@ -131,11 +187,11 @@ namespace KeplerDrift.Game
             toast.text = t; toast.style.color = c; toastFrames = 70;
         }
 
-        public void Sync(OrbitEngine engine, bool reduceMotion)
+        public void Sync(OrbitEngine engine, bool reduceMotion, int signalFrame = -1)
         {
             e = engine;
             if (!built) { Build(); if (!built) return; }
-            SafeArea();
+            SafeArea(); rm = reduceMotion; SyncMotion();
             title.text = Strings.Get("mission." + e.Mission.Id, e.Mission.Name);
             string k = ""; for (int i = 0; i < Mission.ShieldMax; i++) k += i < e.Shield ? "■" : "□";
             shield.text = Strings.Get("shield") + " " + k; shield.style.color = e.Shield == 1 ? Amber : Cyan;
@@ -152,19 +208,68 @@ namespace KeplerDrift.Game
             // Hint for the first 3 seconds (180 frames), fading out over the last half second.
             hintFrames++; hint.style.opacity = e.Mode != Mode.Play ? 0 : hintFrames < 150 ? 0.85f : Mathf.Max(0, 0.85f * (180 - hintFrames) / 30f);
             if (toastFrames > 0) toastFrames--; toast.style.opacity = Mathf.Clamp01(toastFrames / 20f);
+            // Opening log line: typed, held ~5 s, faded over 0.5 s; never blocks input (pickingMode Ignore).
+            storyFrames++;
+            storyLine.text = Typed(storyFull, storyFrames - 20, reduceMotion);
+            storyLine.style.opacity = e.Mode != Mode.Play ? 0 : storyFrames < 320 ? 0.9f : Mathf.Max(0, 0.9f * (350 - storyFrames) / 30f);
             // TODO(pop): 9-frame grow when a HUD number changes (none with reduced motion); TODO(edge arrow): when the target is off-frame.
-            if (e.Mode == Mode.Play) { endPanel.style.display = DisplayStyle.None; return; }
+            float now = Time.unscaledTime;
+            if (e.Mode == Mode.Play)
+            {
+                lastPlay = true; cardShownAt = -1;
+                if (cardExitAt >= 0)
+                {
+                    float x = (now - cardExitAt) / Timing.CardOut;
+                    if (x >= 1) { cardExitAt = -1; endPanel.style.display = DisplayStyle.None; }
+                    else { endPanel.style.opacity = 1 - Ease.InCubic(x); if (!reduceMotion) card.style.translate = new Translate(0, 8 * Ease.InCubic(x)); }
+                }
+                else endPanel.style.display = DisplayStyle.None;
+                return;
+            }
+            if (lastPlay) { lastPlay = false; cardShownAt = now; cardExitAt = -1; endPanel.pickingMode = PickingMode.Position; }
             endPanel.style.display = DisplayStyle.Flex;
+            float since = now - cardShownAt, ein = Ease.OutCubic(since / Timing.CardIn);
+            endPanel.style.opacity = ein;
+            card.style.translate = new Translate(0, reduceMotion ? 0 : 12 * (1 - ein));
+            float buttonAt = e.Mode == Mode.Done && e.Mission.Signal ? Timing.StoryButtonAt : Timing.CardButtonAt;
+            float bin = Ease.OutCubic((since - buttonAt) / 0.12f);
+            retryButton.style.opacity = bin; retryButton.pickingMode = bin > 0.5f ? PickingMode.Position : PickingMode.Ignore;
             if (e.Mode == Mode.Done)
             {
                 var st = e.Stars(); string s = "";
-                for (int i = 0; i < 3; i++) s += (st[i] ? "★" : "☆") + (i < 2 ? "  " : "");
+                // Stars arrive one by one, 80 ms apart after the title; a not-yet-shown star keeps its width (alpha 0) so the row
+                // does not shift.
+                for (int i = 0; i < 3; i++)
+                {
+                    string g = st[i] ? "★" : "☆";
+                    s += (since >= Timing.CardStarStagger * (i + 1) ? g : "<alpha=#00>" + g + "</alpha>") + (i < 2 ? "  " : "");
+                }
                 endTitle.text = Strings.Get("mission_complete"); endTitle.style.color = Color.white; stars.text = s;
+                retryButton.text = Strings.Get("next_mission");
+                bool sig = e.Mission.Signal;
+                signalBox.style.display = sig ? DisplayStyle.Flex : DisplayStyle.None;
+                if (sig) SyncSignal(signalFrame, reduceMotion);
                 // What each star was for is written too (not colour/shape alone).
                 endSub.text = Strings.Get("star_dock") + " " + (st[0] ? "✓" : "–") + "   " + Strings.Get("star_samples") + " " + (st[1] ? "✓" : "–") + "   " + Strings.Get("star_fuel") + " " + (st[2] ? "✓" : "–");
-                // TODO(star order): one by one 250 ms apart, a ping on each earned star (prototype feelFrame).
+                // TODO(star ping): a sound + haptic tick on each earned star as it appears (three channels).
             }
-            else { endTitle.text = Strings.Get("signal_lost"); endTitle.style.color = Amber; stars.text = "— — —"; endSub.text = ""; }
+            else { endTitle.text = Strings.Get("signal_lost"); endTitle.style.color = Amber; stars.text = "— — —"; endSub.text = ""; retryButton.text = Strings.Get("retry"); signalBox.style.display = DisplayStyle.None; }
+        }
+
+        // Waveform: bar i shows the pattern 3 frames earlier than bar i+1, so the pulses scroll left like a scope trace; the newest
+        // sample is on the right. Reduced motion: no scroll, every bar shows the current state (a flash, not movement).
+        // The pulse is also written in text ("3 short, 1 long" in the log), so the meaning never rests on the picture alone.
+        void SyncSignal(int sf, bool reduceMotion)
+        {
+            for (int i = 0; i < WaveBars; i++)
+            {
+                int f = reduceMotion ? sf : sf - (WaveBars - 1 - i) * 3;
+                int p = SignalPattern.Active(f);
+                float h = p < 0 ? 3 + ((i * 7 + sf) % 3) : SignalPattern.IsLong(p) ? 26 : 18;
+                bars[i].style.height = sf < 0 ? 3 : h;
+                bars[i].style.opacity = p < 0 ? 0.35f : 1f;
+            }
+            storyText.text = Typed(e.Mission.StoryAfter != null ? Strings.Get(e.Mission.StoryAfter) : "", sf, reduceMotion || storySkip);
         }
 
         // Safe area: the notch and home indicator must not cut into the HUD.

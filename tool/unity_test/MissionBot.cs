@@ -251,6 +251,25 @@ static class MissionBot
         Check(!e.Mission.Bodies.Any(x => double.IsNaN(x.X)) && Mission.Mars().Gates.Count == 0, "Mars mission has no gates (unchanged)");
     }
 
+    // Signal pattern and campaign (2026-12-07): 3 short + 1 long, long ≈ 4x short, pulses never overlap, the pattern repeats,
+    // StartsAt fires exactly once per pulse per period; docking order mars -> relay -> mars; story keys present.
+    static void SignalAndCampaign()
+    {
+        int starts = 0, longs = 0, onFrames = 0;
+        for (int f = 0; f < SignalPattern.Period; f++)
+        {
+            int s = SignalPattern.StartsAt(f); if (s >= 0) { starts++; if (SignalPattern.IsLong(s)) longs++; }
+            if (SignalPattern.Active(f) >= 0) onFrames++;
+        }
+        Check(starts == 4 && longs == 1 && SignalPattern.IsLong(3), "signal: 3 short + 1 long per period");
+        Check(onFrames == 3 * SignalPattern.Short + SignalPattern.Long, "signal: pulses do not overlap (" + onFrames + " frames on)");
+        Check(SignalPattern.Long >= 3.5 * SignalPattern.Short && SignalPattern.Short >= 6, "signal: long reads as long (>= 3.5x), short >= 100 ms");
+        Check(SignalPattern.Active(SignalPattern.Period + SignalPattern.Start(3)) == 3 && SignalPattern.Active(-1) == -1, "signal: repeats each period, silent before 0");
+        Check(Mission.NextId("mars") == "relay" && Mission.NextId("relay") == "mars" && Mission.ById("relay").Id == "relay", "campaign: mars -> relay -> mars");
+        var r = Mission.Relay();
+        Check(r.Signal && r.StoryAfter != null && r.StoryBefore != null && Mission.Mars().StoryBefore != null && !Mission.Mars().Signal, "story: relay carries the signal beat, mars only an intro line");
+    }
+
     static int Main()
     {
         Console.OutputEncoding = System.Text.Encoding.UTF8;
@@ -269,6 +288,7 @@ static class MissionBot
         Check(!new OrbitEngine(Mission.Mars()).Stars().Any(x => x), "no stars before docking");
         Console.WriteLine("[station, lost]"); FastStation(); SignalLost();
         Console.WriteLine("[puzzle: relay, gate, one-way]"); Puzzle();
+        Console.WriteLine("[signal, campaign]"); SignalAndCampaign();
         Console.WriteLine("[determinism]");
         var b = FirstLeg(false);
         for (int i = 0; i < 300; i++) { a.Step(); b.Step(); }

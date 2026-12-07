@@ -57,7 +57,8 @@ namespace KeplerDrift.Game
                 case GameEvent.Lock:      // clunk: short low noise + 90->55 Hz sine
                     Add(Wave.Noise, 400, 0.06, 0.35); Add(Wave.Sine, 90, 0.15, 0.4, 0, 55); break;   // TODO lowpass 400
                 case GameEvent.Release:   // whoosh: bandpass 400->2400 Hz sweep, gain peaks in the middle (a passing doppler)
-                    Add(Wave.Noise, 400, 0.35, 0.14, 0, 2400, 0.17); break;   // TODO bandpass q 1.4
+                    // + a tiny 1.2 kHz latch click on the release frame so the hand tick (Haptics) has a matching sound edge.
+                    Add(Wave.Noise, 400, 0.35, 0.14, 0, 2400, 0.17); Add(Wave.Sine, 1200, 0.015, 0.06, 0, 0, 0.001); break;   // TODO bandpass q 1.4
                 case GameEvent.Perfect:
                 {
                     int r = Math.Min(ev.Value - 1, 8);   // root stays within 523…1568 Hz
@@ -91,8 +92,9 @@ namespace KeplerDrift.Game
                 // Hit (no shield lost). Wrong way: two short descending blips, a "denied" beep the player learns in one try.
                 case GameEvent.RelayLit:
                     Add(Wave.Sine, Penta(ev.Value - 1), 0.12, 0.12); Add(Wave.Sine, Penta(ev.Value + 1), 0.18, 0.12, 0.09); break;
-                case GameEvent.GateOpen:
-                    Add(Wave.Saw, 70, 0.5, 0.12, 0, 140); Add(Wave.Triangle, 523.25, 0.4, 0.08, 0.3); Add(Wave.Triangle, 783.99, 0.4, 0.08, 0.38); break;
+                case GameEvent.GateOpen:   // heavy door: low saw rising + air release, then a fifth that matches the haptic's last step
+                    Add(Wave.Saw, 70, 0.5, 0.12, 0, 140); Add(Wave.Noise, 300, 0.45, 0.08, 0.05, 2200, 0.2);
+                    Add(Wave.Triangle, 523.25, 0.4, 0.08, 0.17); Add(Wave.Triangle, 783.99, 0.5, 0.09, 0.26); break;
                 case GameEvent.GateBlocked:
                     Add(Wave.Sine, 80, 0.18, 0.35, 0, 50); break;
                 case GameEvent.WrongWay:
@@ -102,6 +104,18 @@ namespace KeplerDrift.Game
                     Add(Wave.Saw, 80, 0.65, 0.15, 0, 45); break;   // TODO lowpass 2000->100
             }
         }
+
+        // The mystery signal (story, 2026-12-07). Short pulse: a clean 880 Hz beep with an octave shimmer; long pulse: a lower
+        // 660 Hz tone with a slow 5 Hz wobble (two detuned sines), which is what makes it sound "not natural" next to the HUD
+        // beeps. Fired on the same frame as the haptic pulse and the HUD bar (GameRoot reads SignalPattern once for all three).
+        public void SignalPulse(bool isLong)
+        {
+            if (isLong) { Add(Wave.Sine, 660, 0.45, 0.13, 0, 0, 0.012); Add(Wave.Sine, 665, 0.45, 0.09, 0, 0, 0.012); Add(Wave.Triangle, 1320, 0.45, 0.025, 0, 0, 0.02); }
+            else { Add(Wave.Sine, 880, 0.12, 0.13, 0, 0, 0.004); Add(Wave.Sine, 1760, 0.08, 0.03, 0, 0, 0.004); }
+        }
+
+        // Radio static under the signal screen: the crackle bed rises while listening, falls back after.
+        public void Static(bool on) { crackleTarget = on ? 0.05f : 0.015f; }
 
         // The hum is derived from state (not events): whichever path lock/release/undo/death comes from, it is right in one place.
         public void Sync(OrbitEngine e)

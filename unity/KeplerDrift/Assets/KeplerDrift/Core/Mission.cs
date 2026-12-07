@@ -53,6 +53,11 @@ namespace KeplerDrift.Core
         public readonly List<Rock> Rocks = new List<Rock>();
         public readonly List<Gate> Gates = new List<Gate>();
         public string StartId;
+        // Story (docs/story.md). Keys into the view's string table, not text: Core stays language-free. StoryBefore = one log
+        // line shown as the mission opens (never blocks input); StoryAfter = 2-3 lines after docking. Signal = the docking
+        // screen plays the mystery signal (waveform + sound + haptic) under the StoryAfter lines.
+        public string StoryBefore, StoryAfter;
+        public bool Signal;
 
         public Body Find(string id)
         {
@@ -72,9 +77,24 @@ namespace KeplerDrift.Core
             x = n.X; y = n.Y; return true;
         }
 
+        // Campaign order. Two missions for now (the Mars reference + the first puzzle mission); docking moves to the next one,
+        // the last one loops back to the first so the build is always playable end to end.
+        public static readonly string[] Campaign = { "mars", "relay" };
+
+        public static Mission ById(string id)
+        {
+            switch (id) { case "relay": return Relay(); default: return Mars(); }
+        }
+
+        public static string NextId(string id)
+        {
+            int i = System.Array.IndexOf(Campaign, id);
+            return Campaign[(i + 1) % Campaign.Length];
+        }
+
         public static Mission Mars()
         {
-            var m = new Mission { Id = "mars", Name = "MISSION 3 · MARS", StartId = "earth" };
+            var m = new Mission { Id = "mars", Name = "MISSION 3 · MARS", StartId = "earth", StoryBefore = "story.mars.before" };
             m.Bodies.Add(new Body("earth", "EARTH", BodyKind.Earth, 200, 2380, 34));
             // The Moon circles the Earth: the first "moving target" lesson. Speed 0.0045 rad/frame ≈ one lap per 23 s.
             m.Bodies.Add(new Body("moon", "MOON", BodyKind.Moon, 0, 0, 12, false, new Rail(200, 2380, 165, 0.0045, -1.9)));
@@ -98,7 +118,9 @@ namespace KeplerDrift.Core
         // the first "read the arrow" moment. Numbers are first-pass tuning, checked by MissionBot, not yet play-tested.
         public static Mission Relay()
         {
-            var m = new Mission { Id = "relay", Name = "MISSION 4 · RELAY", StartId = "earth", WorldH = 1900 };
+            // The first story beat lands here: the relays come online and pick up the pulse from beyond Mars.
+            var m = new Mission { Id = "relay", Name = "MISSION 4 · RELAY", StartId = "earth", WorldH = 1900,
+                StoryBefore = "story.relay.before", StoryAfter = "story.relay.after", Signal = true };
             m.Bodies.Add(new Body("earth", "EARTH", BodyKind.Earth, 210, 1700, 34));
             m.Bodies.Add(new Body("relay-a", "RELAY A", BodyKind.Relay, 100, 1390, 10) { Relay = true });
             m.Bodies.Add(new Body("relay-b", "RELAY B", BodyKind.Relay, 320, 1170, 10) { Relay = true });

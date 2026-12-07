@@ -2,7 +2,7 @@ name: CI
 
 # The rule engine (unity/KeplerDrift/Assets/KeplerDrift/Core) compiles without Unity and is checked by the MissionBot scenarios.
 # Why not the Unity Editor here: license + ~30 min first compile on every PR eats the quota; the rules are plain C# anyway.
-# The Unity side is compiled in unity-screenshots.yml (screens/** branches) and ios-testflight.yml (main).
+# Game/ is compile-checked without Unity by tool/unity_test/compile; the full Unity build runs in unity-screenshots.yml (screens/** branches) and ios-testflight.yml (main).
 
 on:
   pull_request:
@@ -32,3 +32,7 @@ jobs:
         run: mcs -warnaserror+ -out:"$RUNNER_TEMP/missionbot.exe" tool/unity_test/MissionBot.cs unity/KeplerDrift/Assets/KeplerDrift/Core/*.cs
       - name: Run MissionBot
         run: mono "$RUNNER_TEMP/missionbot.exe"
+      # Unity-free compile gate for Core + Game (2026-12-07): Roslyn + Unity module reference DLLs. Catches Game/ compile errors
+      # on the PR instead of in the TestFlight build. dotnet is preinstalled on ubuntu-latest.
+      - name: Compile gate (Core + Game)
+        run: bash tool/unity_test/compile/compile.sh

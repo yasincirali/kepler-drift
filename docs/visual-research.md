@@ -29,3 +29,14 @@
 - Neutral sans for titles (NASA 1975 standards manual feel). Never NASA logos.
 
 Sources: nasa.gov/nasa-brand-center/images-and-media, jpl.nasa.gov/jpl-image-use-policy, esahubble.org (CC BY), doc.qt.io solar-system-scope attribution, planetpixelemporium.com/planets.html, godotshaders.com planet shader, jotson.itch.io nebula devlog, docs.flame-engine.org post_processing, hudsandguis.com (The Expanse), standardsmanual.com NASA manual.
+
+## Art round 3: shared groundwork (2026-12-07)
+Done while the owner picks an art direction (A documentary / B cinematic / C mission control); everything here holds in all three.
+- **Procedural planet surfaces** in `Planet.shader` (`_Surface`: Earth oceans + continents + clouds + polar caps, Mars dust
+  and dark maria, Venus cloud bands, cratered rock). Seeded per body id (FNV-1a), slow spin, zero spin with Reduce Motion.
+  No texture files, so no licence or credit line is needed for them.
+- **Parallax star field** (`Backdrop.cs`): three layers at 0.08 / 0.18 / 0.35 of camera speed; only the nearest twinkles,
+  none with Reduce Motion. Sun glow fixed above the top-left, matching the shader's sun direction.
+- **Real shapes** (`Art.cs`): lumpy sun-lit asteroids (3 variants), sample pods with a glow, relays drawn as satellites whose
+  panels turn gold when lit (shape + colour, never colour alone), a station with hub and panels, the probe as a tiny craft
+  facing its velocity over a soft glow.
