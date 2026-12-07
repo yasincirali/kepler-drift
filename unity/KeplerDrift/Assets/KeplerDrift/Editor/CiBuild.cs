@@ -67,7 +67,6 @@ namespace KeplerDrift.EditorTools
             // Shaders found at runtime via Shader.Find must ship in the package (no material assets, they are created from code).
             IncludeShader("KeplerDrift/Planet"); IncludeShader("Sprites/Default");
             IncludeShader("Hidden/UIE-Runtime"); IncludeShader("Hidden/UIE-AtlasBlit"); IncludeShader("Hidden/UIE-RuntimeWorld");
-            InputHandling();
             AssetDatabase.SaveAssets();
             Debug.Log("Kepler Drift: " + ScenePath + " ready.");
         }
@@ -108,16 +107,12 @@ namespace KeplerDrift.EditorTools
             arr.InsertArrayElementAtIndex(arr.arraySize); arr.GetArrayElementAtIndex(arr.arraySize - 1).objectReferenceValue = sh; so.ApplyModifiedProperties();
         }
 
-        // Input: the Input System package is installed; project setting "Both" (2). Why not "Input System only" (1): the setting
-        // takes effect after an Editor restart; on a fresh CI checkout the first compile may run with the old backend, and
-        // GameRoot falls back to the old Input without ENABLE_INPUT_SYSTEM. "Both" compiles in both cases.
-        static void InputHandling()
-        {
-            var ps = AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/ProjectSettings.asset");
-            if (ps == null || ps.Length == 0) return;
-            var so = new SerializedObject(ps[0]); var p = so.FindProperty("activeInputHandler");
-            if (p != null && p.intValue != 2) { p.intValue = 2; so.ApplyModifiedProperties(); Debug.Log("Kepler Drift: input set to 'Both'"); }
-        }
+        // Input (2026-12-07): the build no longer switches activeInputHandler. Changing it inside the build session made the
+        // player compile with ENABLE_INPUT_SYSTEM while the editor's already-compiled assemblies did not, and Unity refused the
+        // build ("script class layout is incompatible between the editor and the player", RenderPipelines.Core DebugActionDesc).
+        // A fresh CI checkout has no ProjectSettings.asset, so editor and player both use the default backend; GameRoot reads
+        // the old Input there (touch arrives as mouse button 0). Moving to the Input System needs a committed setting that the
+        // editor reads at launch, not a build-time switch.
 
         // CoreHaptics for the long signal pulse (Plugins/iOS/KeplerNative.mm, 2026-12-07). Linked explicitly: Unity's generated
         // project does not rely on module auto-linking for plugin sources, and a missing framework fails only at link time on the
