@@ -11,7 +11,7 @@ namespace KeplerDrift.Game
     public sealed class ProbeView : MonoBehaviour
     {
         const int TrailLength = 18;
-        SpriteRenderer dot, glow; Transform craft; LineRenderer trail;
+        SpriteRenderer dot, glow; Transform craft; Spring heading; bool headingSet; LineRenderer trail;
         readonly Queue<Vector3> path = new Queue<Vector3>();
 
         // Lazy setup: at AddComponent time (Awake) the parent is not assigned yet; a trail built then would land at the scene
@@ -42,7 +42,16 @@ namespace KeplerDrift.Game
             if (craft.gameObject.activeSelf != visible) craft.gameObject.SetActive(visible);
             glow.enabled = visible;
             // Panels face the direction of travel (velocity angle), so the craft visibly turns at release and at each burn.
-            if (visible && (p.Vx != 0 || p.Vy != 0)) craft.localRotation = Quaternion.Euler(0, 0, -(float)(System.Math.Atan2(p.Vy, p.Vx) * Mathf.Rad2Deg) + 90f);
+            // On release the heading jumps to the launch tangent; a spring (settle 120 ms, zeta 0.8) swings the craft there from
+            // where it was, so the turn carries the release gesture instead of snapping. Reduced motion: snaps.
+            if (p.Vx != 0 || p.Vy != 0)
+            {
+                float target = -(float)(System.Math.Atan2(p.Vy, p.Vx) * Mathf.Rad2Deg) + 90f;
+                float unwrapped = heading.Value + Mathf.DeltaAngle(heading.Value, target);
+                if (reduceMotion || !headingSet) { heading.Snap(unwrapped); headingSet = true; }
+                else heading.Step(unwrapped, Timing.ProbeTurnSettle, 0.8f, Time.deltaTime);
+                craft.localRotation = Quaternion.Euler(0, 0, heading.Value);
+            }
             if (e.Mode == Mode.Play) { path.Enqueue(pos); while (path.Count > TrailLength) path.Dequeue(); }
             trail.enabled = e.Mode != Mode.Lost;
             trail.positionCount = path.Count; int i = 0; foreach (var v in path) trail.SetPosition(i++, v);

@@ -40,3 +40,26 @@ passes, nebula colour warming on a PERFECT chain (chain 5+), particles on the pr
 Five questions in playtesting: does the lock feel tangible, does the release "launch", is a
 PERFECT noticeable (by sound with eyes closed), does a collision hurt, does landing bring relief.
 If any of the five is "no", that event's three channels are retuned.
+
+## Motion timing (owner rules, 2026-12-07)
+No animation without a reason; entrances, exits and taps each get their own duration and curve; motion follows the finger;
+nothing the player waits on runs longer than 400 ms; springs for what the player touches, easing for what the game does.
+Constants live in `Game/Motion.cs` (`Timing`, `Ease`, `Spring`); change the table and the code together.
+
+| Element | Tells the player | Order | Duration / curve |
+|---|---|---|---|
+| Lock ring (hold) | "You caught it" | First, 0 ms | Spring 0.9 -> 1.0, settle 140 ms, zeta 0.6 |
+| Probe heading (release) | "You go where you let go" | Release frame | Spring, settle 120 ms, zeta 0.8 |
+| Buttons | "Pressed" | On touch | Spring to 0.96 and back, 120 ms, zeta 0.7 (reduced motion: tint) |
+| Perfect / hit burst | Weight of the event | Event frame | 250 ms / 400 ms, rings ease-out expo |
+| Shake | "You hit something" | After hit-stop | 350 ms exponential decay (off with reduced motion) |
+| Relay lit | "This relay is done" | Lap complete | Panels gold 180 ms, then halo 260 ms, ease-out cubic |
+| Gate open | "The way is open" | 120 ms after the relay | 320 ms ease-out cubic |
+| One-way chevrons | "Orbit this way" | Continuous | Constant linear travel; WRONG WAY = two hard 90 ms amber flashes |
+| One-way planet spin | Same direction cue | Continuous | Front surface moves the allowed way; other planets do not spin |
+| Parallax nebula + stars | Depth, direction of flight | Bound to camera | 0.05 / 0.08 / 0.18 / 0.35; nothing drifts on its own |
+| Sun shafts | "You are near the sun, heating" | With Heat | Follow Heat over 200 ms, ease-in-out sine |
+| Result card | "Mission over, here is the result" | Title 0, stars +80 ms each, button 240 ms (300 ms on a signal card) | In 280 ms ease-out, out 160 ms ease-in |
+| Story log + signal bars | The signal rhythm, the story line | With the card | Bars locked to SignalPattern; text 40 chars/s, tap completes, button never waits |
+
+Removed because they told nothing: star twinkle, relay idle drift, relay halo pulse, decorative planet spin, animated grain.

@@ -14,7 +14,7 @@ namespace KeplerDrift.Game
     public sealed class Fx : MonoBehaviour
     {
         const int MaxDots = 128, MaxRings = 10, RingPoints = 48;
-        const float ShakeMaxPx = 9f, ShakeDecay = 1f / 0.35f;
+        const float ShakeMaxPx = 9f, ShakeDecay = 1f / Timing.ShakeDecay;
 
         struct Dot { public Vector3 p, v; public float life, max, s0, s1; public Color c; }
         struct RingFx { public Vector3 p; public float life, max, r0, r1, w; public Color c; }
@@ -97,7 +97,7 @@ namespace KeplerDrift.Game
             {
                 ref var r = ref rings[i]; var lr = ringViews[i];
                 if (r.life <= 0) { if (lr.enabled) lr.enabled = false; continue; }
-                r.life -= dt; float u = 1 - Mathf.Clamp01(r.life / r.max), e = 1 - (1 - u) * (1 - u) * (1 - u);   // ease-out cubic
+                r.life -= dt; float u = 1 - Mathf.Clamp01(r.life / r.max), e = Ease.OutExpo(u);   // ease-out expo: the hit lands at once, the tail settles (motion plan)
                 float rad = Mathf.Lerp(r.r0, r.r1, e);
                 lr.enabled = true; lr.widthMultiplier = r.w * (1 - u * 0.7f);
                 var c = new Color(r.c.r, r.c.g, r.c.b, r.c.a * (1 - u)); lr.startColor = lr.endColor = c;

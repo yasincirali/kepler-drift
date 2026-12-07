@@ -12,7 +12,7 @@ namespace KeplerDrift.Game
 
         // Same as _DiskRatio in the shader: 82% of the quad is disk, the rest is the atmosphere halo (prototype: halo 1.12 r … margin).
         const float DiskRatio = 0.82f;
-        Body b; SpriteRenderer sr; LineRenderer ring; Transform craft; bool craftLit;
+        Body b; SpriteRenderer sr; LineRenderer ring; Transform craft; SpriteRenderer[] panels; float litAt = -1; bool wasLocked; Spring ringScale;
         static readonly Color PanelDark = new Color(0.16f, 0.24f, 0.4f), PanelLit = new Color(1f, 0.81f, 0.43f);
         static Sprite square, circle;
 
@@ -32,6 +32,7 @@ namespace KeplerDrift.Game
             {
                 sr.enabled = false;
                 craft = Art.Craft(transform.parent, "relay_" + b.Id, (float)b.R * 0.7f, (float)b.R * 0.9f, Hex(0xd8dde4), PanelDark, 3);
+                panels = new[] { craft.Find("panel_l").GetComponent<SpriteRenderer>(), craft.Find("panel_r").GetComponent<SpriteRenderer>() };
             }
 
             // Ring: where you can lock on. Faint, because the screen's main information is the probe and the target; it brightens on the locked body.
@@ -64,7 +65,10 @@ namespace KeplerDrift.Game
             float surface = b.Kind == BodyKind.Earth ? 1 : b.Kind == BodyKind.Mars ? 3 : b.Kind == BodyKind.Venus ? 4 : 2;
             m.SetFloat("_Surface", surface);
             m.SetFloat("_Seed", StableHash(b.Id) / 97f);
-            m.SetFloat("_Spin", reduceMotion ? 0f : 0.02f);
+            // Motion plan (owner, 2026-12-07: "no animation without a reason"): a planet spinning for decoration told the player
+            // nothing, so only a one-way body turns, and its front surface moves the way the allowed orbit passes over its top
+            // (clockwise = to the right). Then the spin is a second direction cue next to the chevrons. Off with reduced motion.
+            m.SetFloat("_Spin", reduceMotion || b.OneWay == 0 ? 0f : -0.08f * b.OneWay);
             // Sun at the top left (prototype SUN_ANG = atan2(-1, -1)); in Unity y is up, hence (-, +).
             m.SetVector("_SunDirection", new Vector4(-0.62f, 0.62f, 0.48f, 0));
         }
@@ -75,20 +79,25 @@ namespace KeplerDrift.Game
             if (craft != null)
             {
                 craft.position = transform.position + new Vector3(0, 0, -0.05f);
-                if (!reduceMotion) craft.rotation = Quaternion.Euler(0, 0, e.Frame * 0.1f);   // 6 deg/s station-keeping drift
-                if (b.Lit != craftLit)
-                {
-                    craftLit = b.Lit;
-                    foreach (var p in craft.GetComponentsInChildren<SpriteRenderer>()) if (p.name != "hull") p.color = craftLit ? PanelLit : PanelDark;
-                }
+                // No idle drift (it carried no meaning). Lighting: panels go gold in 180 ms ease-out, before PuzzleView's halo.
+                if (!b.Lit) litAt = -1; else if (litAt < 0) litAt = Time.time;
+                var pc = Color.Lerp(PanelDark, PanelLit, b.Lit ? Ease.OutCubic((Time.time - litAt) / Timing.RelayPanel) : 0);
+                panels[0].color = pc; panels[1].color = pc;
             }
             bool locked = e.Probe.Lock == b;
+            // Lock response (the player's finger): the ring snaps from 0.9 to full radius on a spring (settle 140 ms, slight
+            // overshoot) so "you caught it" lands on the same frame as the haptic tick. Reduced motion: no scale, brightness only.
+            if (locked && !wasLocked) ringScale.Snap(reduceMotion ? 1f : 0.9f);
+            else if (!locked && !wasLocked && ringScale.Value == 0) ringScale.Snap(1f);
+            wasLocked = locked;
+            ringScale.Step(1f, Timing.LockRingSettle, 0.6f, Time.deltaTime);
             float alpha = locked ? 0.45f : 0.16f;
             ring.startColor = ring.endColor = new Color(0.5f, 0.85f, 1f, alpha);
+            double rr = b.RingR * ringScale.Value;
             for (int i = 0; i < 64; i++)
             {
                 double a = i / 64.0 * Const.Tau;
-                ring.SetPosition(i, GameRoot.World(b.X + System.Math.Cos(a) * b.RingR, b.Y + System.Math.Sin(a) * b.RingR, 0.1f));
+                ring.SetPosition(i, GameRoot.World(b.X + System.Math.Cos(a) * rr, b.Y + System.Math.Sin(a) * rr, 0.1f));
             }
         }
 

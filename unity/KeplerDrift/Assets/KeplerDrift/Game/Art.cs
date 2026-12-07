@@ -9,7 +9,7 @@ namespace KeplerDrift.Game
     public static class Art
     {
         static readonly Vector3 Sun = new Vector3(-0.62f, 0.62f, 0.48f).normalized;   // texture space, y up (Unity)
-        static Sprite glow; static readonly Sprite[] rocks = new Sprite[3];
+        static Sprite glow, nebula, shaft, vignette, grain; static readonly Sprite[] rocks = new Sprite[3];
 
         static float Hash(float x, float y) { float s = Mathf.Sin(x * 127.1f + y * 311.7f) * 43758.5453f; return s - Mathf.Floor(s); }
 
@@ -77,6 +77,83 @@ namespace KeplerDrift.Game
             var g = new GameObject(name); g.transform.SetParent(parent, false);
             g.transform.localPosition = pos; g.transform.localScale = new Vector3(size.x, size.y, 1);
             var sr = g.AddComponent<SpriteRenderer>(); sr.sprite = BodyView.Square(); sr.color = c; sr.sortingOrder = order;
+        }
+
+        // ---- Direction B "Cinematic" (2026-12-07) ----
+
+        static float VNoise(float x, float y)
+        {
+            float ix = Mathf.Floor(x), iy = Mathf.Floor(y), fx = x - ix, fy = y - iy;
+            fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
+            float a = Hash(ix, iy), b = Hash(ix + 1, iy), c = Hash(ix, iy + 1), d = Hash(ix + 1, iy + 1);
+            return Mathf.Lerp(Mathf.Lerp(a, b, fx), Mathf.Lerp(c, d, fx), fy);
+        }
+
+        // Nebula band: low-contrast fbm clouds, cool teal-to-violet, brightest along a diagonal band (the galactic plane look).
+        // Vertically periodic (y is sampled on a circle) so two stacked copies wrap without a seam. 0.5 x 1 unit, scaled by Backdrop.
+        public static Sprite Nebula()
+        {
+            if (nebula != null) return nebula;
+            const int W = 128, H = 256; var t = new Texture2D(W, H, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+            var p = new Color32[W * H];
+            for (int y = 0; y < H; y++) for (int x = 0; x < W; x++)
+            {
+                float u = x / (float)W, ang = y / (float)H * Mathf.PI * 2;
+                float cy = Mathf.Cos(ang) * 1.6f, sy = Mathf.Sin(ang) * 1.6f;   // circle in noise space: periodic in y
+                float n = 0, amp = 0.5f, f = 1;
+                for (int o = 0; o < 5; o++) { n += amp * VNoise(u * 3 * f + cy * f + 10, sy * f + 20 + o * 7); amp *= 0.5f; f *= 2; }
+                float band = Mathf.Exp(-Mathf.Pow((u - 0.55f - 0.25f * Mathf.Sin(ang)) / 0.28f, 2));
+                float a = Mathf.Clamp01((n - 0.38f) * 1.8f) * band;
+                var c = Color.Lerp(new Color(0.18f, 0.42f, 0.55f), new Color(0.42f, 0.3f, 0.6f), Mathf.Clamp01(n * 1.4f - 0.3f));
+                p[y * W + x] = new Color(c.r, c.g, c.b, a * 0.22f);
+            }
+            t.SetPixels32(p); t.Apply();
+            return nebula = Sprite.Create(t, new Rect(0, 0, W, H), new Vector2(0.5f, 0.5f), H);   // 0.5 x 1 unit
+        }
+
+        // Sun shaft: a soft wedge, bright at the top (the sun end), fading along its length and across its width. 0.125 x 1 unit.
+        public static Sprite Shaft()
+        {
+            if (shaft != null) return shaft;
+            const int W = 16, H = 128; var t = new Texture2D(W, H, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+            var p = new Color32[W * H];
+            for (int y = 0; y < H; y++) for (int x = 0; x < W; x++)
+            {
+                float along = y / (float)(H - 1), across = Mathf.Abs((x + 0.5f) / W * 2 - 1);
+                float widthAt = Mathf.Lerp(0.35f, 1f, 1 - along);   // narrow at the sun (top), wider far away
+                float a = Mathf.Pow(along, 1.6f) * Mathf.Clamp01(1 - across / widthAt);
+                p[y * W + x] = new Color32(255, 255, 255, (byte)(a * a * 255));
+            }
+            t.SetPixels32(p); t.Apply();
+            return shaft = Sprite.Create(t, new Rect(0, 0, W, H), new Vector2(0.5f, 0.5f), H);   // 0.125 x 1 unit
+        }
+
+        // Vignette: transparent centre, darker corners (elliptical, smooth). 1 x 1 unit, stretched to the view.
+        public static Sprite Vignette()
+        {
+            if (vignette != null) return vignette;
+            const int N = 128; var t = new Texture2D(N, N, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+            var p = new Color32[N * N];
+            for (int y = 0; y < N; y++) for (int x = 0; x < N; x++)
+            {
+                float dx = (x + 0.5f) / N * 2 - 1, dy = (y + 0.5f) / N * 2 - 1, d = Mathf.Sqrt(dx * dx + dy * dy) / 1.414f;
+                float a = Mathf.SmoothStep(0, 1, Mathf.Clamp01((d - 0.45f) / 0.55f));
+                p[y * N + x] = new Color32(255, 255, 255, (byte)(a * 255));
+            }
+            t.SetPixels32(p); t.Apply();
+            return vignette = Sprite.Create(t, new Rect(0, 0, N, N), new Vector2(0.5f, 0.5f), N);
+        }
+
+        // Grain: static luminance noise, tiled (FullRect mesh is required for SpriteDrawMode.Tiled). 128 px = 128 units: one
+        // texel per screen-ish pixel at the logical 420 px width.
+        public static Sprite Grain()
+        {
+            if (grain != null) return grain;
+            const int N = 128; var t = new Texture2D(N, N, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Repeat };
+            var p = new Color32[N * N];
+            for (int y = 0; y < N; y++) for (int x = 0; x < N; x++) { byte v = (byte)(Hash(x * 1.7f, y * 2.3f) * 255); p[y * N + x] = new Color32(v, v, v, 255); }
+            t.SetPixels32(p); t.Apply();
+            return grain = Sprite.Create(t, new Rect(0, 0, N, N), new Vector2(0.5f, 0.5f), 1, 0, SpriteMeshType.FullRect);
         }
     }
 }

@@ -77,7 +77,7 @@ namespace KeplerDrift.Game
             {
                 var v = new GameObject("body_" + b.Id).AddComponent<BodyView>(); v.transform.SetParent(worldRoot); v.Setup(b); bodyViews.Add(v);
             }
-            backdrop.Setup((float)Engine.Mission.Width, (float)Engine.Mission.View);
+            backdrop.Setup((float)Engine.Mission.Width, (float)Engine.Mission.View, cam.transform);
             // Art round 3: lit, lumpy rocks (three variants, same sun as the planets) instead of grey circles; the sprite is a bit
             // larger than the hit radius because the lumpy edge sits inside the unit circle (edge ~0.78-0.97).
             for (int i = 0; i < Engine.Mission.Rocks.Count; i++)
@@ -212,8 +212,8 @@ namespace KeplerDrift.Game
                 case GameEvent.Perfect:
                 {
                     int c = System.Math.Min(ev.Value, 5);
-                    fx.Ring(pos, ev.Value >= 3 ? FxGold : FxWhite, 6, 34 + c * 6, 0.35f, 2.5f);
-                    fx.Burst(pos, ev.Value >= 3 ? FxGold : FxWhite, 8 + c * 3, 120 + c * 20, 0.45f, 3.5f);
+                    fx.Ring(pos, ev.Value >= 3 ? FxGold : FxWhite, 6, 34 + c * 6, Timing.PerfectBurst, 2.5f);
+                    fx.Burst(pos, ev.Value >= 3 ? FxGold : FxWhite, 8 + c * 3, 120 + c * 20, Timing.PerfectBurst, 3.5f);
                     break;
                 }
                 case GameEvent.Burn:
@@ -223,9 +223,9 @@ namespace KeplerDrift.Game
                     fx.Burst(pos, FxAmber, 10, 140, 0.32f, 4f, back, 40f); fx.Burst(pos, FxWhite, 5, 90, 0.2f, 3f, back, 25f);
                     break;
                 }
-                case GameEvent.Hit: fx.Burst(pos, FxAmber, 14, 150, 0.5f, 3.5f); fx.Shake(0.55f); break;
+                case GameEvent.Hit: fx.Burst(pos, FxAmber, 14, 150, Timing.HitBurst, 3.5f); fx.Shake(0.55f); break;
                 case GameEvent.HeatBurn: fx.Burst(pos, new Color(1f, 0.45f, 0.2f), 16, 110, 0.6f, 4f); fx.Shake(0.4f); break;
-                case GameEvent.Sample: fx.Burst(pos, FxCyan, 10, 90, 0.4f, 3f); fx.Ring(pos, FxCyan, 4, 24, 0.3f, 1.5f); break;
+                case GameEvent.Sample: fx.Burst(pos, FxCyan, 10, 90, Timing.SampleBurst, 3f); fx.Ring(pos, FxCyan, 4, 24, Timing.SampleBurst, 1.5f); break;
                 case GameEvent.Dock:
                 {
                     var s = World(Engine.Mission.Station.X, Engine.Mission.Station.Y, -0.3f);
@@ -239,7 +239,7 @@ namespace KeplerDrift.Game
                     // The relay the probe is circling just lit.
                     var b = p.Lock; if (b == null) break;
                     var c = World(b.X, b.Y, -0.3f);
-                    fx.Ring(c, FxCyan, (float)b.R, (float)b.RingR * 1.6f, 0.6f, 3f); fx.Burst(c, FxCyan, 16, 110, 0.55f, 3f);
+                    fx.Ring(c, FxCyan, (float)b.R, (float)b.RingR * 1.6f, Timing.RelayHalo, 3f); fx.Burst(c, FxCyan, 16, 110, 0.4f, 3f);
                     break;
                 }
                 case GameEvent.GateOpen:
@@ -276,7 +276,7 @@ namespace KeplerDrift.Game
             float h = (float)m.View * 0.5f, w = (float)m.Width * 0.5f / Mathf.Max(0.01f, cam.aspect);
             cam.orthographicSize = Mathf.Max(h, w);
             cam.transform.position = World(m.Width * 0.5, Engine.CameraY + m.View * 0.5, -10) + fx.ShakeOffset();
-            backdrop.Sync(Engine.CameraY);
+            backdrop.Sync(Engine.CameraY, (float)(Engine.Heat / 100.0));
             foreach (var v in bodyViews) v.Sync(Engine);
             for (int i = 0; i < rockViews.Count; i++) { var r = m.Rocks[i]; rockViews[i].position = World(r.X, r.Y); rockViews[i].rotation = Quaternion.Euler(0, 0, -(float)(r.Rot * Mathf.Rad2Deg)); }
             for (int i = 0; i < sampleViews.Count; i++) { var s = m.Samples[i]; sampleViews[i].position = World(s.X, s.Y); sampleViews[i].gameObject.SetActive(!s.Taken); }

@@ -1,7 +1,7 @@
 // Puzzle layer view (2026-12-07): gates, relay progress and one-way ring arrows. Rules are in Core (OrbitEngine); this only
 // draws state. Each state is shown with shape AND text AND colour, never colour alone:
 //   Gate closed: thick amber line + "GATE · n RELAYS" label; a light sweeps along it (static with reduced motion).
-//   Gate open:   the line thins and fades to a faint cyan in 0.45 s and the label says "OPEN".
+//   Gate open:   120 ms after the relay, the line thins and fades to a faint cyan in 0.32 s ease-out and the label says "OPEN".
 //   Relay:       while locked and not yet lit, an arc fills the ring as the lap progresses (the player sees "how much is
 //                left"); a lit relay gets a soft halo. Unlit relays stay grey.
 //   One-way:     three chevrons on the ring point (and slowly travel) in the allowed direction; on WRONG WAY they flash amber.
@@ -16,9 +16,9 @@ namespace KeplerDrift.Game
         static readonly Color Cyan = new Color(0x7f / 255f, 0xd8 / 255f, 1f), Amber = new Color(1f, 0xb3 / 255f, 0x47 / 255f);
         const int ArcPoints = 64, Chevrons = 3;
 
-        sealed class GateView { public Gate g; public LineRenderer line, sweep; public TextMesh label; public float open; }
-        sealed class RelayView { public Body b; public LineRenderer arc; public SpriteRenderer halo; }
-        sealed class OneWayView { public Body b; public LineRenderer[] marks; public float flash; }
+        sealed class GateView { public Gate g; public LineRenderer line, sweep; public TextMesh label; public float open, openedAt = -1; }
+        sealed class RelayView { public Body b; public LineRenderer arc; public SpriteRenderer halo; public float litAt = -1; }
+        sealed class OneWayView { public Body b; public LineRenderer[] marks; public float flashAt = -1; }
 
         readonly List<GateView> gates = new List<GateView>();
         readonly List<RelayView> relays = new List<RelayView>();
@@ -70,16 +70,19 @@ namespace KeplerDrift.Game
             // The refused body is the nearest one-way ring to the probe.
             OneWayView best = null; double bd = double.MaxValue;
             foreach (var v in oneWays) { double d = (v.b.X - e.Probe.X) * (v.b.X - e.Probe.X) + (v.b.Y - e.Probe.Y) * (v.b.Y - e.Probe.Y); if (d < bd) { bd = d; best = v; } }
-            if (best != null) best.flash = 1;
+            if (best != null) best.flashAt = Time.time;
         }
 
         public void Sync(OrbitEngine e, bool reduceMotion)
         {
-            float t = Time.time, dt = Time.deltaTime;
+            float t = Time.time;
             foreach (var v in gates)
             {
-                v.open = Mathf.MoveTowards(v.open, v.g.Open ? 1 : 0, dt / 0.45f);
-                float o = v.open, ease = o * o * (3 - 2 * o);
+                // Motion plan: the gate waits 120 ms after the relay lights (cause, then effect), then opens in 320 ms ease-out.
+                // Not waited on by the player (play goes on), but kept short so the eye links the two.
+                if (!v.g.Open) { v.openedAt = -1; v.open = 0; }
+                else { if (v.openedAt < 0) v.openedAt = t; v.open = Ease.OutCubic((t - v.openedAt - Timing.GateDelay) / Timing.GateOpen); }
+                float ease = v.open;
                 var c = Color.Lerp(Amber, new Color(Cyan.r, Cyan.g, Cyan.b, 0.22f), ease);
                 v.line.startColor = v.line.endColor = c; v.line.widthMultiplier = Mathf.Lerp(3.5f, 1f, ease);
                 v.line.SetPosition(0, GameRoot.World(v.g.X1, v.g.Y, 0.05f)); v.line.SetPosition(1, GameRoot.World(v.g.X2, v.g.Y, 0.05f));
@@ -114,16 +117,21 @@ namespace KeplerDrift.Game
                     }
                     v.arc.startColor = new Color(Cyan.r, Cyan.g, Cyan.b, 0.35f); v.arc.endColor = Cyan;
                 }
-                float pulse = reduceMotion ? 0.32f : 0.26f + 0.08f * Mathf.Sin(t * 2.4f);
-                v.halo.enabled = b.Lit;
-                v.halo.color = new Color(Cyan.r, Cyan.g, Cyan.b, pulse);
+                // Motion plan: panels turn gold first (BodyView, 180 ms), then the halo grows in 260 ms ease-out. The old idle
+                // pulse is gone: a breathing halo told the player nothing after the first second.
+                if (!b.Lit) v.litAt = -1; else if (v.litAt < 0) v.litAt = t;
+                float h = b.Lit ? Ease.OutCubic((t - v.litAt - Timing.RelayPanel) / Timing.RelayHalo) : 0;
+                v.halo.enabled = h > 0;
+                v.halo.color = new Color(Cyan.r, Cyan.g, Cyan.b, 0.3f * h);
                 v.halo.transform.position = GameRoot.World(b.X, b.Y, 0.08f);
-                v.halo.transform.localScale = Vector3.one * (float)(b.R * 5);
+                v.halo.transform.localScale = Vector3.one * (float)(b.R * 5) * (reduceMotion ? 1f : Mathf.Lerp(0.6f, 1f, h));
             }
             foreach (var v in oneWays)
             {
-                var b = v.b; v.flash = Mathf.Max(0, v.flash - dt * 2.5f);
-                var c = Color.Lerp(new Color(1, 1, 1, 0.55f), Amber, v.flash);
+                // WRONG WAY: two hard amber flashes of 90 ms (on, off, on, off = 360 ms). Hard steps, not a fade: it is an alarm.
+                var b = v.b; float since = v.flashAt < 0 ? 99 : t - v.flashAt;
+                bool on = since < Timing.WrongWayFlash * 4 && ((int)(since / Timing.WrongWayFlash) % 2 == 0);
+                var c = on ? Amber : new Color(1, 1, 1, 0.55f);
                 double drift = reduceMotion ? 0 : t * 0.5 * b.OneWay;   // slow travel in the allowed direction
                 for (int i = 0; i < Chevrons; i++)
                 {
