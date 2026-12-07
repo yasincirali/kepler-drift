@@ -33,7 +33,7 @@ namespace KeplerDrift.Game
 
         Camera cam; ProbeView probeView; readonly List<BodyView> bodyViews = new List<BodyView>();
         readonly List<Transform> rockViews = new List<Transform>(), sampleViews = new List<Transform>(); Transform stationView;
-        Sfx sfx; Haptics haptics; Fx fx; PuzzleView puzzle; string missionId = "mars";
+        Sfx sfx; Haptics haptics; Fx fx; PuzzleView puzzle; Backdrop backdrop; string missionId = "mars";
         double accumulator; float freezeUntil; int endFrames;
         bool pressed, moved, ignore; float pressTime; Vector2 pressPos;
 
@@ -56,6 +56,8 @@ namespace KeplerDrift.Game
             sfx = new GameObject("Sfx").AddComponent<Sfx>(); sfx.transform.SetParent(transform);
             haptics = new Haptics();
             fx = new GameObject("Fx").AddComponent<Fx>(); fx.transform.SetParent(transform);
+            // Backdrop outlives restarts (its name does not start with "world_"): the stars must not jump on retry.
+            backdrop = new GameObject("Backdrop").AddComponent<Backdrop>(); backdrop.transform.SetParent(transform);
             HudLayer = new GameObject("Hud").AddComponent<Hud>(); HudLayer.transform.SetParent(transform);
             HudLayer.OnRetry = Restart;
             HudLayer.OnNext = () => { missionId = Mission.NextId(missionId); Restart(); };
@@ -67,7 +69,7 @@ namespace KeplerDrift.Game
         {
             foreach (Transform c in transform) if (c.name.StartsWith("world_")) Destroy(c.gameObject);
             bodyViews.Clear(); rockViews.Clear(); sampleViews.Clear();
-            ReduceMotion = Native.ReduceMotion(); fx.ReduceMotion = ReduceMotion;
+            ReduceMotion = Native.ReduceMotion(); fx.ReduceMotion = ReduceMotion; backdrop.ReduceMotion = ReduceMotion; BodyView.reduceMotion = ReduceMotion;
             Engine = new OrbitEngine(Mission.ById(missionId)) { ReduceMotion = ReduceMotion };
             var worldRoot = new GameObject("world_" + Time.frameCount).transform; worldRoot.SetParent(transform);
             puzzle = new GameObject("puzzle").AddComponent<PuzzleView>(); puzzle.transform.SetParent(worldRoot); puzzle.Setup(Engine.Mission);
@@ -75,10 +77,27 @@ namespace KeplerDrift.Game
             {
                 var v = new GameObject("body_" + b.Id).AddComponent<BodyView>(); v.transform.SetParent(worldRoot); v.Setup(b); bodyViews.Add(v);
             }
-            foreach (var r in Engine.Mission.Rocks) rockViews.Add(Marker(worldRoot, "rock", (float)r.S * 2, new Color(0.54f, 0.52f, 0.5f)));
-            foreach (var s in Engine.Mission.Samples) sampleViews.Add(Marker(worldRoot, "sample", 10, new Color(0.5f, 0.85f, 1f)));
-            // TODO(station visual): the prototype's ring + two panels drawing; for now a faint circle the size of the capture radius.
-            stationView = Marker(worldRoot, "station", (float)Station.CaptureR * 2, new Color(0.5f, 0.85f, 1f, 0.35f));
+            backdrop.Setup((float)Engine.Mission.Width, (float)Engine.Mission.View);
+            // Art round 3: lit, lumpy rocks (three variants, same sun as the planets) instead of grey circles; the sprite is a bit
+            // larger than the hit radius because the lumpy edge sits inside the unit circle (edge ~0.78-0.97).
+            for (int i = 0; i < Engine.Mission.Rocks.Count; i++)
+            {
+                var r = Engine.Mission.Rocks[i]; var t = Marker(worldRoot, "rock", (float)r.S * 2.2f, Color.white);
+                t.GetComponent<SpriteRenderer>().sprite = Art.Rock(i); rockViews.Add(t);
+            }
+            // Sample pod: a small cyan core inside a soft glow, so it reads as "pick me up" against the stars from across the screen.
+            foreach (var s in Engine.Mission.Samples)
+            {
+                var t = Marker(worldRoot, "sample", 7, new Color(0.7f, 0.92f, 1f));
+                var halo = Marker(t, "glow", 1, new Color(0.5f, 0.85f, 1f, 0.45f)); halo.localScale = Vector3.one * 4.5f;
+                halo.GetComponent<SpriteRenderer>().sprite = Art.Glow(); halo.GetComponent<SpriteRenderer>().sortingOrder = 1;
+                sampleViews.Add(t);
+            }
+            // Station: the faint capture circle stays (it is the target the player aims for), with a real station drawn on it:
+            // a ring hub and long panels (prototype drawStation), larger than a relay so the two never read as the same object.
+            stationView = Marker(worldRoot, "station", (float)Station.CaptureR * 2, new Color(0.5f, 0.85f, 1f, 0.12f));
+            var hub = Art.Craft(stationView, "craft", 0.22f, 0.36f, new Color(0.85f, 0.88f, 0.92f), new Color(0.2f, 0.32f, 0.52f), 3);
+            hub.localPosition = new Vector3(0, 0, -0.05f);
             probeView = new GameObject("probe").AddComponent<ProbeView>(); probeView.transform.SetParent(worldRoot);
             accumulator = 0; freezeUntil = 0; endFrames = 0; pressed = false; ignore = true;
             sfx.ResetHum(); sfx.Static(false);
@@ -257,6 +276,7 @@ namespace KeplerDrift.Game
             float h = (float)m.View * 0.5f, w = (float)m.Width * 0.5f / Mathf.Max(0.01f, cam.aspect);
             cam.orthographicSize = Mathf.Max(h, w);
             cam.transform.position = World(m.Width * 0.5, Engine.CameraY + m.View * 0.5, -10) + fx.ShakeOffset();
+            backdrop.Sync(Engine.CameraY);
             foreach (var v in bodyViews) v.Sync(Engine);
             for (int i = 0; i < rockViews.Count; i++) { var r = m.Rocks[i]; rockViews[i].position = World(r.X, r.Y); rockViews[i].rotation = Quaternion.Euler(0, 0, -(float)(r.Rot * Mathf.Rad2Deg)); }
             for (int i = 0; i < sampleViews.Count; i++) { var s = m.Samples[i]; sampleViews[i].position = World(s.X, s.Y); sampleViews[i].gameObject.SetActive(!s.Taken); }

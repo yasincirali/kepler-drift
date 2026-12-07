@@ -12,7 +12,8 @@ namespace KeplerDrift.Game
 
         // Same as _DiskRatio in the shader: 82% of the quad is disk, the rest is the atmosphere halo (prototype: halo 1.12 r … margin).
         const float DiskRatio = 0.82f;
-        Body b; SpriteRenderer sr; LineRenderer ring;
+        Body b; SpriteRenderer sr; LineRenderer ring; Transform craft; bool craftLit;
+        static readonly Color PanelDark = new Color(0.16f, 0.24f, 0.4f), PanelLit = new Color(1f, 0.81f, 0.43f);
         static Sprite square, circle;
 
         public void Setup(Body body)
@@ -24,6 +25,14 @@ namespace KeplerDrift.Game
             if (planetMat != null) { sr.sharedMaterial = planetMat; Paint(planetMat, b); }
             else { sr.sprite = Circle(); Debug.LogWarning("Kepler Drift: Planet shader missing, drawing a flat circle"); }
             transform.localScale = Vector3.one * (float)(b.R * 2 / (planetMat != null ? DiskRatio : 1f));
+            // Relay (art round 3): a satellite, not a small planet. The shaded disk read as "another moon" in the round-2 demo and
+            // players aimed for it as a landing target; a hull with panels says "machine you switch on". The body keeps its
+            // radius for physics; only the drawing changes. Panels go gold when lit (shape + colour; PuzzleView adds the halo).
+            if (b.Kind == BodyKind.Relay)
+            {
+                sr.enabled = false;
+                craft = Art.Craft(transform.parent, "relay_" + b.Id, (float)b.R * 0.7f, (float)b.R * 0.9f, Hex(0xd8dde4), PanelDark, 3);
+            }
 
             // Ring: where you can lock on. Faint, because the screen's main information is the probe and the target; it brightens on the locked body.
             var rg = new GameObject("ring"); rg.transform.SetParent(transform.parent);
@@ -34,6 +43,8 @@ namespace KeplerDrift.Game
         }
 
         // Colour triple (lit, mid, night) and atmosphere are the prototype's `base`/`atmo` values.
+        public static bool reduceMotion;   // set by GameRoot before Setup
+
         static void Paint(Material m, Body b)
         {
             Color lit, mid, night, atm = Color.clear; float atmStrength = 0;
@@ -47,6 +58,13 @@ namespace KeplerDrift.Game
             }
             m.SetColor("_Lit", lit); m.SetColor("_Mid", mid); m.SetColor("_Night", night);
             m.SetColor("_AtmosphereColor", atm); m.SetFloat("_AtmosphereStrength", atmStrength); m.SetFloat("_DiskRatio", DiskRatio);
+            // Procedural surface per kind (Planet.shader header). Seed from the id so Ceres and Vesta are different rocks but the
+            // same rock on every launch. Spin: a slow turn (one rotation in ~5 min) that makes the planets feel alive; zero with
+            // reduced motion (continuous motion the player did not cause).
+            float surface = b.Kind == BodyKind.Earth ? 1 : b.Kind == BodyKind.Mars ? 3 : b.Kind == BodyKind.Venus ? 4 : 2;
+            m.SetFloat("_Surface", surface);
+            m.SetFloat("_Seed", StableHash(b.Id) / 97f);
+            m.SetFloat("_Spin", reduceMotion ? 0f : 0.02f);
             // Sun at the top left (prototype SUN_ANG = atan2(-1, -1)); in Unity y is up, hence (-, +).
             m.SetVector("_SunDirection", new Vector4(-0.62f, 0.62f, 0.48f, 0));
         }
@@ -54,6 +72,16 @@ namespace KeplerDrift.Game
         public void Sync(OrbitEngine e)
         {
             transform.position = GameRoot.World(b.X, b.Y);
+            if (craft != null)
+            {
+                craft.position = transform.position + new Vector3(0, 0, -0.05f);
+                if (!reduceMotion) craft.rotation = Quaternion.Euler(0, 0, e.Frame * 0.1f);   // 6 deg/s station-keeping drift
+                if (b.Lit != craftLit)
+                {
+                    craftLit = b.Lit;
+                    foreach (var p in craft.GetComponentsInChildren<SpriteRenderer>()) if (p.name != "hull") p.color = craftLit ? PanelLit : PanelDark;
+                }
+            }
             bool locked = e.Probe.Lock == b;
             float alpha = locked ? 0.45f : 0.16f;
             ring.startColor = ring.endColor = new Color(0.5f, 0.85f, 1f, alpha);
@@ -63,6 +91,10 @@ namespace KeplerDrift.Game
                 ring.SetPosition(i, GameRoot.World(b.X + System.Math.Cos(a) * b.RingR, b.Y + System.Math.Sin(a) * b.RingR, 0.1f));
             }
         }
+
+        // string.GetHashCode is randomised per process on .NET Core and not guaranteed stable across runtimes; the seed must be
+        // the same rock on every launch and every device, so a small FNV-1a over the id.
+        static int StableHash(string s) { uint h = 2166136261; foreach (char c in s) { h ^= c; h *= 16777619; } return (int)(h & 1023); }
 
         static Color Hex(int rgb) { return new Color(((rgb >> 16) & 255) / 255f, ((rgb >> 8) & 255) / 255f, (rgb & 255) / 255f); }
 

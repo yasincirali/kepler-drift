@@ -11,15 +11,21 @@ namespace KeplerDrift.Game
     public sealed class ProbeView : MonoBehaviour
     {
         const int TrailLength = 18;
-        SpriteRenderer dot; LineRenderer trail;
+        SpriteRenderer dot, glow; Transform craft; LineRenderer trail;
         readonly Queue<Vector3> path = new Queue<Vector3>();
 
         // Lazy setup: at AddComponent time (Awake) the parent is not assigned yet; a trail built then would land at the scene
         // root and pile up because restart would not delete it.
         void Setup()
         {
-            dot = gameObject.AddComponent<SpriteRenderer>(); dot.sprite = BodyView.Circle(); dot.sortingOrder = 5;
-            transform.localScale = Vector3.one * 7f;
+            // Art round 3: the probe is a tiny craft (hull + panels, 1 unit = 1 px here) over a soft glow. The glow keeps it the
+            // brightest thing on screen at phone distance; the panels make it a spacecraft, not a dot. The hull core stays as the
+            // "dot" so the hit-blink logic below is unchanged.
+            var gg = new GameObject("glow"); gg.transform.SetParent(transform, false);
+            glow = gg.AddComponent<SpriteRenderer>(); glow.sprite = Art.Glow(); glow.sortingOrder = 4; glow.color = new Color(0.75f, 0.9f, 1f, 0.55f);
+            gg.transform.localScale = Vector3.one * 26f;
+            craft = Art.Craft(transform, "craft", 5f, 5f, Color.white, new Color(0.35f, 0.55f, 0.85f), 5);
+            dot = craft.Find("hull").GetComponent<SpriteRenderer>();
             var tg = new GameObject("trail"); tg.transform.SetParent(transform.parent);
             trail = tg.AddComponent<LineRenderer>(); trail.useWorldSpace = true; trail.sortingOrder = 4;
             trail.sharedMaterial = new Material(Shader.Find("Sprites/Default"));
@@ -33,7 +39,10 @@ namespace KeplerDrift.Game
             transform.position = pos;
             // When lost the probe is not drawn (prototype drawProbe); during post-hit invulnerability it blinks (steady with reduced motion).
             bool visible = e.Mode != Mode.Lost && (e.Invuln <= 0 || reduceMotion || (e.Frame / 4) % 2 == 1);
-            dot.enabled = visible;
+            if (craft.gameObject.activeSelf != visible) craft.gameObject.SetActive(visible);
+            glow.enabled = visible;
+            // Panels face the direction of travel (velocity angle), so the craft visibly turns at release and at each burn.
+            if (visible && (p.Vx != 0 || p.Vy != 0)) craft.localRotation = Quaternion.Euler(0, 0, -(float)(System.Math.Atan2(p.Vy, p.Vx) * Mathf.Rad2Deg) + 90f);
             if (e.Mode == Mode.Play) { path.Enqueue(pos); while (path.Count > TrailLength) path.Dequeue(); }
             trail.enabled = e.Mode != Mode.Lost;
             trail.positionCount = path.Count; int i = 0; foreach (var v in path) trail.SetPosition(i++, v);
