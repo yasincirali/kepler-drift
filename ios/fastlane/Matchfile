@@ -3,7 +3,9 @@
 # certificate and fails with "maximum number of Distribution certificates". In that case the branch is switched to the shared
 # branch that carries the certificate (Birdie/Harcliklarim: `harcliklarim`) and MATCH_PASSWORD becomes that branch's.
 git_url(ENV["MATCH_GIT_URL"])
-git_branch("keplerdrift")
+# 2026-12-07: shared branch from day one. The team's distribution-certificate limit is already full (Birdie hit it on
+# 2026-10-19), so a separate branch could only fail; MATCH_PASSWORD is therefore the shared one.
+git_branch("harcliklarim")
 storage_mode("git")
 type("appstore")
 app_identifier(["com.keplerdrift.app"])

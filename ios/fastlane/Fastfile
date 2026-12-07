@@ -96,7 +96,14 @@ platform :ios do
   desc "First-time setup: generate the App Store profile for this bundle id with match (one-off, locally or in a manually triggered job)"
   lane :setup_match_certificates do
     api_key = asc_api_key
-    match(type: "appstore", readonly: false, force_for_new_devices: false, api_key: api_key)
+    # Register the App ID with the API key if it is missing (2026-12-07): one owner step fewer, and match cannot make a
+    # profile for a bundle id Apple does not know. No capabilities: the game uses none yet.
+    unless Spaceship::ConnectAPI::BundleId.find(BUNDLE_ID)
+      Spaceship::ConnectAPI::BundleId.create(name: APP_NAME, platform: "IOS", identifier: BUNDLE_ID)
+      UI.success("App ID #{BUNDLE_ID} registered")
+    end
+    match(type: "appstore", readonly: false, force_for_new_devices: false, api_key: api_key,
+          force: ENV["MATCH_FORCE"] == "true")
     UI.success("Match done — #{BUNDLE_ID} profile written")
   end
 

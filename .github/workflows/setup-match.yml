@@ -1,0 +1,42 @@
+name: iOS — Setup Match (one-time)
+
+# One-off, started by hand. Registers the com.keplerdrift.app App ID if missing and writes its App Store provisioning
+# profile to the shared match repo (MATCH_GIT_URL, branch harcliklarim). The distribution certificate is team-wide and
+# already exists there; only a profile is added. Ported from Birdie Smash (2026-12-07).
+
+on:
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Regenerate the profile (tick after adding a capability to the App ID)"
+        type: boolean
+        default: false
+
+jobs:
+  setup:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: "^26.0"
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.2'
+          bundler-cache: true
+          working-directory: ios
+      - name: Run match (App ID + profile, push to cert repo)
+        working-directory: ios
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          ITC_TEAM_ID: ${{ secrets.ITC_TEAM_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_CONTENT: ${{ secrets.ASC_KEY_CONTENT }}
+          MATCH_GIT_URL: ${{ secrets.MATCH_GIT_URL }}
+          MATCH_GIT_BASIC_AUTH: ${{ secrets.MATCH_GIT_BASIC_AUTH }}
+          MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
+          MATCH_READONLY: "false"
+          MATCH_FORCE: ${{ inputs.force }}
+        run: bundle exec fastlane setup_match_certificates
