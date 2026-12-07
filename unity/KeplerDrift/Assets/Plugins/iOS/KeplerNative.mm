@@ -13,7 +13,9 @@
 
 static UIImpactFeedbackGenerator *kdHeavy = nil, *kdMedium = nil, *kdLight = nil;
 static UISelectionFeedbackGenerator *kdSelect = nil;
-static CHHapticEngine *kdEngine = nil API_AVAILABLE(ios(13.0));
+// No API_AVAILABLE here: the deployment target is iOS 15 (CoreHaptics is 13+), and the attribute after an initializer
+// does not compile (TestFlight run 47924601403, 2026-12-07).
+static CHHapticEngine *kdEngine = nil;
 
 static void kdWarm(void)
 {
