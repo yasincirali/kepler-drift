@@ -63,6 +63,14 @@ namespace KeplerDrift.Game
             HudLayer.OnRetry = Restart;
             HudLayer.OnNext = () => { missionId = Mission.NextId(missionId); Restart(); };
             HudLayer.OnMuteChanged = m => sfx.Muted = m;
+            // Decode pad: each answer echoes as the pulse it was (sound + haptic, same as the signal); a wrong one is the WRONG WAY
+            // "no"; solving plays the gate-open chord with the dock haptic (cause and reward the player already knows).
+            HudLayer.OnDecode = (r, isLong) =>
+            {
+                if (r == DecodeResult.Wrong) { var w = new EventRecord(GameEvent.WrongWay, 0); sfx.Play(w); haptics.Play(w); return; }
+                sfx.SignalPulse(isLong); haptics.SignalPulse(isLong);
+                if (r == DecodeResult.Solved) { sfx.Play(new EventRecord(GameEvent.GateOpen, 0)); haptics.Play(new EventRecord(GameEvent.Dock, 0)); }
+            };
             Restart();
         }
 

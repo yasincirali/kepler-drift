@@ -266,6 +266,12 @@ static class MissionBot
         Check(SignalPattern.Long >= 3.5 * SignalPattern.Short && SignalPattern.Short >= 6, "signal: long reads as long (>= 3.5x), short >= 100 ms");
         Check(SignalPattern.Active(SignalPattern.Period + SignalPattern.Start(3)) == 3 && SignalPattern.Active(-1) == -1, "signal: repeats each period, silent before 0");
         Check(Mission.NextId("mars") == "relay" && Mission.NextId("relay") == "kick" && Mission.NextId("kick") == "mars" && Mission.ById("kick").Id == "kick", "campaign: mars -> relay -> kick -> mars");
+        var dc = SignalDecoder.ForSignal();
+        Check(dc.Length == 4 && !dc.Expects(0) && dc.Expects(3), "decoder: target is 3 short + 1 long");
+        Check(dc.Press(5) == DecodeResult.Correct && dc.Press(OrbitEngine.TapFrames) == DecodeResult.Correct && dc.Progress == 2, "decoder: taps (even at the 180 ms tap limit) count as short");
+        Check(dc.Press(20) == DecodeResult.Wrong && dc.Progress == 0 && dc.Mistakes == 1, "decoder: long where short expected resets");
+        dc.Press(4); dc.Press(4); dc.Press(4);
+        Check(dc.Press(SignalDecoder.LongThreshold) == DecodeResult.Solved && dc.Solved && dc.Press(4) == DecodeResult.Solved, "decoder: 3 short + 1 long solves, stays solved");
         var r = Mission.Relay();
         Check(r.Signal && r.StoryAfter != null && r.StoryBefore != null && Mission.Mars().StoryBefore != null && !Mission.Mars().Signal, "story: relay carries the signal beat, mars only an intro line");
     }

@@ -44,4 +44,43 @@ namespace KeplerDrift.Core
 
         public static bool IsLong(int pulse) { return Lengths[pulse] == Long; }
     }
+
+    public enum DecodeResult { Correct, Wrong, Solved }
+
+    // Signal decoding puzzle (round 4, 2026-12-08, owner: "puzzle games can be added between"). After the signal plays on the
+    // docking card, the player answers it with the same finger language as the game: a short press = short pulse, a long press
+    // = long pulse. A wrong press resets the answer (the pattern is short; partial credit would make guessing free). Optional:
+    // the Next button never waits for it (story rule: never blocks play); solving it unlocks one more log line.
+    // LongThreshold 13 frames (~217 ms): between the game's tap limit (11 frames) and the signal's long pulse (26), so a normal
+    // tap is always "short" and a deliberate hold is always "long".
+    public sealed class SignalDecoder
+    {
+        public const int LongThreshold = 13;
+        readonly bool[] target;
+        public int Progress { get; private set; }
+        public int Mistakes { get; private set; }
+        public bool Solved { get; private set; }
+        public int Length { get { return target.Length; } }
+
+        public SignalDecoder(bool[] pattern) { target = pattern; }
+
+        public static SignalDecoder ForSignal()
+        {
+            var t = new bool[SignalPattern.PulseCount];
+            for (int i = 0; i < t.Length; i++) t[i] = SignalPattern.IsLong(i);
+            return new SignalDecoder(t);
+        }
+
+        public bool Expects(int index) { return target[index]; }
+
+        public DecodeResult Press(int frames)
+        {
+            if (Solved) return DecodeResult.Solved;
+            bool isLong = frames >= LongThreshold;
+            if (isLong != target[Progress]) { Progress = 0; Mistakes++; return DecodeResult.Wrong; }
+            Progress++;
+            if (Progress < target.Length) return DecodeResult.Correct;
+            Solved = true; return DecodeResult.Solved;
+        }
+    }
 }
