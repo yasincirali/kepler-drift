@@ -22,6 +22,8 @@ namespace KeplerDrift.Game
         public const float SunHeatFollow = 0.20f;
         public const float CardIn = 0.28f, CardOut = 0.16f, CardStarStagger = 0.08f, CardButtonAt = 0.24f;
         public const float StoryCharsPerSecond = 40f, StoryButtonAt = 0.30f;
+        // Round 4 (2026-12-08). Sling streak follows the probe, stage ring snaps in, shatter fragments fly out fast and fade.
+        public const float SlingStreak = 0.35f, StageArmedRing = 0.22f, StageFireBurst = 0.45f, ShatterBurst = 0.38f, StageBob = 1.6f;
     }
 
     public static class Ease

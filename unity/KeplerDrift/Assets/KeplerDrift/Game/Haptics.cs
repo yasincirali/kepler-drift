@@ -19,7 +19,10 @@ namespace KeplerDrift.Game
         static readonly int[] LockP = { 12 }, ReleaseP = { 6 }, BurnP = { 18 }, DryP = { 6 }, HeatBurnP = { 45, 30, 30 },
             HitP = { 48 }, SampleP = { 10, 55, 16 }, DockP = { 16, 110, 24, 110, 48 }, LostP = { 70, 40, 35 },
             RelayP = { 12, 80, 24 }, GateOpenP = { 18, 60, 30, 60, 50 }, BlockedP = { 30 }, WrongP = { 12, 60, 12 },
-            PerfectBig = { 18, 35, 34 }, SignalShort = { 16 };
+            PerfectBig = { 18, 35, 34 }, SignalShort = { 16 },
+            // Round 4: sling = a swell (light, then heavy as the whoosh peaks); stage armed = one click "loaded"; stage fire = a
+            // heavy kick with a tail; shatter = a sharp crack plus grit (heavier than a sample, lighter than a hit: nothing lost).
+            SlingP = { 12, 70, 24, 60, 42 }, ShieldUpP = { 10, 60, 16, 60, 26 }, StageArmedP = { 14 }, StageFireP = { 55, 40, 22, 40, 14 }, ShatterP = { 34, 30, 10, 25, 10 };
         static readonly int[][] PerfectSmall = { new[] { 14 }, new[] { 22 }, new[] { 26 } };
 
         public void Play(EventRecord ev)
@@ -41,6 +44,11 @@ namespace KeplerDrift.Game
                 case GameEvent.GateOpen: Native.Haptic(GateOpenP); break; // the door gives way: three rising steps
                 case GameEvent.GateBlocked: Native.Haptic(BlockedP); break;   // lighter than Hit: no shield lost
                 case GameEvent.WrongWay: Native.Haptic(WrongP); break;    // two light taps: "no"
+                case GameEvent.Slingshot: Native.Haptic(SlingP); break;
+                case GameEvent.StageArmed: Native.Haptic(StageArmedP); break;
+                case GameEvent.StageFire: Native.Haptic(StageFireP); break;
+                case GameEvent.Shatter: Native.Haptic(ShatterP); break;
+                case GameEvent.ShieldUp: Native.Haptic(ShieldUpP); break;   // three rising steps, gentle: something given back
             }
         }
 

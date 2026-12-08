@@ -265,9 +265,91 @@ static class MissionBot
         Check(onFrames == 3 * SignalPattern.Short + SignalPattern.Long, "signal: pulses do not overlap (" + onFrames + " frames on)");
         Check(SignalPattern.Long >= 3.5 * SignalPattern.Short && SignalPattern.Short >= 6, "signal: long reads as long (>= 3.5x), short >= 100 ms");
         Check(SignalPattern.Active(SignalPattern.Period + SignalPattern.Start(3)) == 3 && SignalPattern.Active(-1) == -1, "signal: repeats each period, silent before 0");
-        Check(Mission.NextId("mars") == "relay" && Mission.NextId("relay") == "mars" && Mission.ById("relay").Id == "relay", "campaign: mars -> relay -> mars");
+        Check(Mission.NextId("mars") == "relay" && Mission.NextId("relay") == "kick" && Mission.NextId("kick") == "mars" && Mission.ById("kick").Id == "kick", "campaign: mars -> relay -> kick -> mars");
         var r = Mission.Relay();
         Check(r.Signal && r.StoryAfter != null && r.StoryBefore != null && Mission.Mars().StoryBefore != null && !Mission.Mars().Signal, "story: relay carries the signal beat, mars only an intro line");
+    }
+
+    // Round 4 (2026-12-08): kick stage arms the next tap (+5, no fuel, afterburn), cracked rocks break with afterburn or speed
+    // >= 5.5 and hurt otherwise, the sample rock pays a sample, slingshot boosts a free probe once per pass (not when held, not
+    // when slow, not on a plain body), the KICK wall has no gap and a sling pass breaks it.
+    static void Round4()
+    {
+        var e = new OrbitEngine(Mission.Kick());
+        var st = e.Mission.Stages[0];
+        e.TestPlaceProbe(st.X, st.Y + 30, 0, -3); e.TakeEvents();
+        for (int i = 0; i < 15 && !e.StageArmed; i++) e.Step();
+        var ev = e.TakeEvents();
+        Check(e.StageArmed && st.Taken && ev.Any(o => o.Kind == GameEvent.StageArmed), "kick stage picked up: armed");
+        double s0 = e.Probe.Speed; int f0 = e.Fuel;
+        e.Release(true);
+        ev = e.TakeEvents();
+        Check(Math.Abs(e.Probe.Speed - (s0 + OrbitEngine.StageDv)) < 1e-9 && e.Fuel == f0 && e.Afterburn == OrbitEngine.AfterburnFrames && ev.Any(o => o.Kind == GameEvent.StageFire), "armed tap: +5, no fuel, afterburn 48");
+        e.Release(true);
+        Check(e.Fuel == f0 - 1 && !e.StageArmed, "next tap is a normal burn again");
+
+        var wall = Mission.Kick().Rocks;
+        bool sealed_ = true;
+        for (int i = 1; i < wall.Count; i++) { double dx = wall[i].X - wall[i - 1].X, dy = wall[i].Y - wall[i - 1].Y; if (Math.Sqrt(dx * dx + dy * dy) >= wall[i].HitR + wall[i - 1].HitR) sealed_ = false; }
+        Check(sealed_ && wall[0].X - wall[0].HitR <= 0 && wall[wall.Count - 1].X + wall[wall.Count - 1].HitR >= 420, "KICK wall: no gap a probe can slip through");
+
+        var slow = new OrbitEngine(Mission.Kick()); var r5 = slow.Mission.Rocks[5];
+        slow.TestPlaceProbe(r5.X, r5.Y + 60, 0, -4.4); slow.TakeEvents();
+        for (int i = 0; i < 20; i++) slow.Step();
+        ev = slow.TakeEvents();
+        Check(!r5.Broken && slow.Shield == 2 && ev.Any(o => o.Kind == GameEvent.Hit), "cracked rock at 4.4 without afterburn: hit, shield -1");
+
+        var fast = new OrbitEngine(Mission.Kick()); var f5 = fast.Mission.Rocks[5];
+        fast.TestPlaceProbe(f5.X, f5.Y + 60, 0, -4.4); fast.StageArmed = true; fast.Release(true); fast.TakeEvents();
+        for (int i = 0; i < 20; i++) fast.Step();
+        ev = fast.TakeEvents();
+        Check(f5.Broken && fast.Shield == 3 && ev.Any(o => o.Kind == GameEvent.Shatter) && fast.Probe.Y < f5.Y, "afterburn breaks the cracked rock, no shield loss, probe passes");
+
+        var smp = new OrbitEngine(Mission.Kick()); var rs = smp.Mission.Rocks.First(o => o.HoldsSample);
+        smp.TestPlaceProbe(rs.X, rs.Y + 60, 0, -6); smp.TakeEvents();
+        for (int i = 0; i < 20; i++) smp.Step();
+        ev = smp.TakeEvents();
+        Check(rs.Broken && smp.SamplesTaken == 1 && ev.Any(o => o.Kind == GameEvent.Sample) && smp.Shield == 3, "speed 6 breaks the sample rock: SAMPLE 1/3");
+        Check(Mission.Kick().Samples.Count + Mission.Kick().Rocks.Count(o => o.HoldsSample) == Mission.SampleCount, "KICK: 2 pods + 1 sample rock = 3 samples");
+
+        var sl = new OrbitEngine(Mission.Kick()); var ce = sl.Mission.Find("ceres");
+        sl.TestPlaceProbe(ce.X - 40, ce.Y + 120, 0, -4.4); sl.TakeEvents();
+        for (int i = 0; i < 60; i++) sl.Step();
+        ev = sl.TakeEvents();
+        Check(ev.Count(o => o.Kind == GameEvent.Slingshot) == 1 && Math.Abs(sl.Probe.Speed - 4.4 * OrbitEngine.SlingGain) < 1e-6, "slingshot: one boost per pass, 4.4 -> " + sl.Probe.Speed.ToString("0.00"));
+        for (int i = 0; i < 80 && sl.Mode == Mode.Play && sl.Probe.Y > 1000; i++) sl.Step();
+        ev = sl.TakeEvents();
+        Check(sl.Shield == 3 && ev.Any(o => o.Kind == GameEvent.Shatter), "sling pass breaks through the KICK wall");
+
+        var held = new OrbitEngine(Mission.Kick()); var hc = held.Mission.Find("ceres");
+        held.TestPlaceProbe(hc.X - 40, hc.Y + 120, 0, -4.4); held.Hold(); held.TakeEvents();
+        for (int i = 0; i < 60; i++) held.Step();
+        Check(!held.TakeEvents().Any(o => o.Kind == GameEvent.Slingshot) && held.Probe.Locked, "holding locks onto the ring instead (no slingshot)");
+
+        var lazy = new OrbitEngine(Mission.Kick()); var lc = lazy.Mission.Find("ceres");
+        lazy.TestPlaceProbe(lc.X - 40, lc.Y + 60, 0, -1.5); lazy.TakeEvents();
+        for (int i = 0; i < 90; i++) lazy.Step();
+        Check(!lazy.TakeEvents().Any(o => o.Kind == GameEvent.Slingshot), "below 2.0 no slingshot");
+
+        var plain = new OrbitEngine(Mission.Mars()); var pc = plain.Mission.Find("ceres");
+        plain.TestPlaceProbe(pc.X - 40, pc.Y + 120, 0, -4.4); plain.TakeEvents();
+        for (int i = 0; i < 60; i++) plain.Step();
+        Check(!plain.TakeEvents().Any(o => o.Kind == GameEvent.Slingshot), "plain body (Mars mission Ceres): no slingshot");
+        Check(Mission.Mars().Stages.Count == 0 && !Mission.Mars().Rocks.Any(o => o.Breakable) && Mission.Relay().Stages.Count == 0, "Mars and Relay missions unchanged (no stage, no cracked rock)");
+
+        // Magnetosphere: full lap around Earth with a shield missing -> +1, once; full shields -> nothing.
+        var mg = new OrbitEngine(Mission.Kick());
+        for (int i = 0; i < 140; i++) mg.Step();
+        Check(mg.Shield == 3 && !mg.ShieldRestored && !mg.TakeEvents().Any(o => o.Kind == GameEvent.ShieldUp), "magnetosphere: full shields, lap spends nothing");
+        mg.Shield = 2; mg.TestLock("earth"); mg.TakeEvents();
+        for (int i = 0; i < 60; i++) mg.Step();
+        Check(mg.Shield == 2, "magnetosphere: half a lap is not enough");
+        for (int i = 0; i < 80; i++) mg.Step();
+        var mev = mg.TakeEvents();
+        Check(mg.Shield == 3 && mg.ShieldRestored && mev.Any(o => o.Kind == GameEvent.ShieldUp), "magnetosphere: full lap restores one shield (SHIELD +1)");
+        mg.Shield = 2; mg.TestLock("earth");
+        for (int i = 0; i < 300; i++) mg.Step();
+        Check(mg.Shield == 2, "magnetosphere: only once per mission");
     }
 
     static int Main()
@@ -289,6 +371,7 @@ static class MissionBot
         Console.WriteLine("[station, lost]"); FastStation(); SignalLost();
         Console.WriteLine("[puzzle: relay, gate, one-way]"); Puzzle();
         Console.WriteLine("[signal, campaign]"); SignalAndCampaign();
+        Console.WriteLine("[round 4: kick stage, cracked rocks, slingshot]"); Round4();
         Console.WriteLine("[determinism]");
         var b = FirstLeg(false);
         for (int i = 0; i < 300; i++) { a.Step(); b.Step(); }

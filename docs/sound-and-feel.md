@@ -61,5 +61,10 @@ Constants live in `Game/Motion.cs` (`Timing`, `Ease`, `Spring`); change the tabl
 | Sun shafts | "You are near the sun, heating" | With Heat | Follow Heat over 200 ms, ease-in-out sine |
 | Result card | "Mission over, here is the result" | Title 0, stars +80 ms each, button 240 ms (300 ms on a signal card) | In 280 ms ease-out, out 160 ms ease-in |
 | Story log + signal bars | The signal rhythm, the story line | With the card | Bars locked to SignalPattern; text 40 chars/s, tap completes, button never waits |
+| Slingshot streak (round 4) | "The planet threw you" | Boost frame | White streak + ring off the body, 350 ms ease-out expo |
+| Kick stage armed | "Loaded: next tap is big" | Pickup frame | Amber ring snaps inward 26 -> 12 px, 220 ms; fuel row shows "+" |
+| Kick stage fire + afterburn | "Big push, rocks break now" | Tap frame | Flame cone 450 ms, then a puff every 2nd frame for exactly the 0.8 s afterburn window |
+| Rock shatter | "You broke through" | Impact frame | Flash 120 ms, shards spin out with 35 % of the probe's momentum (~0.5-0.8 s), sparks, dust lingers ~0.8 s, ring 380 ms; reduced motion: shards fade in place |
+| Shield +1 (magnetosphere) | "Something was given back" | Lap complete | Cyan ring out from the ring radius, 420 ms ease-out expo |
 
 Removed because they told nothing: star twinkle, relay idle drift, relay halo pulse, decorative planet spin, animated grain.

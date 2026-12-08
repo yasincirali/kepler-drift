@@ -32,7 +32,8 @@ namespace KeplerDrift.Game
         const int SignalDelay = 60, SignalRepeats = 3;
 
         Camera cam; ProbeView probeView; readonly List<BodyView> bodyViews = new List<BodyView>();
-        readonly List<Transform> rockViews = new List<Transform>(), sampleViews = new List<Transform>(); Transform stationView;
+        readonly List<Transform> rockViews = new List<Transform>(), sampleViews = new List<Transform>(), stageViews = new List<Transform>(); Transform stationView;
+        bool[] shownBroken = new bool[0]; int lastFlameFrame = -1;
         Sfx sfx; Haptics haptics; Fx fx; PuzzleView puzzle; Backdrop backdrop; string missionId = "mars";
         double accumulator; float freezeUntil; int endFrames;
         bool pressed, moved, ignore; float pressTime; Vector2 pressPos;
@@ -68,7 +69,7 @@ namespace KeplerDrift.Game
         public void Restart()
         {
             foreach (Transform c in transform) if (c.name.StartsWith("world_")) Destroy(c.gameObject);
-            bodyViews.Clear(); rockViews.Clear(); sampleViews.Clear();
+            bodyViews.Clear(); rockViews.Clear(); sampleViews.Clear(); stageViews.Clear(); lastFlameFrame = -1;
             ReduceMotion = Native.ReduceMotion(); fx.ReduceMotion = ReduceMotion; backdrop.ReduceMotion = ReduceMotion; BodyView.reduceMotion = ReduceMotion;
             Engine = new OrbitEngine(Mission.ById(missionId)) { ReduceMotion = ReduceMotion };
             var worldRoot = new GameObject("world_" + Time.frameCount).transform; worldRoot.SetParent(transform);
@@ -83,7 +84,19 @@ namespace KeplerDrift.Game
             for (int i = 0; i < Engine.Mission.Rocks.Count; i++)
             {
                 var r = Engine.Mission.Rocks[i]; var t = Marker(worldRoot, "rock", (float)r.S * 2.2f, Color.white);
-                t.GetComponent<SpriteRenderer>().sprite = Art.Rock(i); rockViews.Add(t);
+                t.GetComponent<SpriteRenderer>().sprite = r.Breakable ? Art.CrackedRock(i) : Art.Rock(i); rockViews.Add(t);
+            }
+            shownBroken = new bool[Engine.Mission.Rocks.Count];
+            // Kick stage capsule (round 4): a short amber canister inside a warm glow. Amber = "power" family (the flame), and the
+            // shape is a craft part, not a dot, so it never reads as a sample. Static: nothing about it changes until you take it.
+            foreach (var s in Engine.Mission.Stages)
+            {
+                var t = Marker(worldRoot, "stage", 1, Color.white); t.GetComponent<SpriteRenderer>().enabled = false;
+                var halo = Marker(t, "glow", 1, new Color(1f, 0.7f, 0.3f, 0.4f)); halo.localScale = Vector3.one * 34f;
+                halo.GetComponent<SpriteRenderer>().sprite = Art.Glow(); halo.GetComponent<SpriteRenderer>().sortingOrder = 1;
+                var can = Marker(t, "can", 1, new Color(1f, 0.74f, 0.36f)); can.GetComponent<SpriteRenderer>().sprite = BodyView.Square(); can.localScale = new Vector3(7f, 13f, 1f);
+                var nozzle = Marker(t, "nozzle", 1, new Color(0.35f, 0.36f, 0.4f)); nozzle.GetComponent<SpriteRenderer>().sprite = BodyView.Square(); nozzle.localScale = new Vector3(5f, 3f, 1f); nozzle.localPosition = new Vector3(0, -8f, 0);
+                stageViews.Add(t);
             }
             // Sample pod: a small cyan core inside a soft glow, so it reads as "pick me up" against the stars from across the screen.
             foreach (var s in Engine.Mission.Samples)
@@ -256,6 +269,39 @@ namespace KeplerDrift.Game
                     break;
                 case GameEvent.GateBlocked: fx.Burst(pos, FxAmber, 10, 120, 0.35f, 3f, new Vector2(0, (float)-p.Vy), 140f); fx.Shake(0.35f); break;
                 case GameEvent.WrongWay: fx.Ring(pos, FxAmber, 4, 28, 0.3f, 2f); fx.Shake(0.12f); puzzle.OnWrongWay(Engine); break;
+                // Round 4. Sling: a ring off the body that gave the boost + a white streak trailing the probe. Stage armed: an
+                // amber ring snaps around the probe ("loaded"). Stage fire: a long flame cone with a white core and a jolt.
+                // Shatter: per newly broken rock, Fx.Shatter (shards, sparks, dust, shockwave).
+                case GameEvent.Slingshot:
+                {
+                    var back = new Vector2((float)-p.Vx, (float)p.Vy);
+                    foreach (var b in Engine.Mission.Bodies) if (b.Sling && !b.SlingReady) fx.Ring(World(b.X, b.Y, -0.2f), FxWhite, (float)b.R, (float)b.RingR * 1.3f, Timing.SlingStreak, 2f);
+                    fx.Burst(pos, FxWhite, 14, 260, Timing.SlingStreak, 2.5f, back, 14f); fx.Shake(0.12f);
+                    break;
+                }
+                case GameEvent.ShieldUp:
+                    if (p.Lock != null) { var c0 = World(p.Lock.X, p.Lock.Y, -0.2f); fx.Ring(c0, FxCyan, (float)p.Lock.RingR, (float)p.Lock.RingR * 1.5f, Timing.RelayHalo * 1.6f, 3f); fx.Ring(c0, FxWhite, (float)p.Lock.R, (float)p.Lock.RingR, Timing.RelayHalo, 2f); }
+                    break;
+                case GameEvent.StageArmed: fx.Ring(pos, FxAmber, 26, 12, Timing.StageArmedRing, 2.5f); fx.Burst(pos, FxAmber, 8, 80, 0.3f, 2.5f); break;
+                case GameEvent.StageFire:
+                {
+                    var back = new Vector2((float)-p.Vx, (float)p.Vy);
+                    fx.Burst(pos, FxAmber, 22, 260, Timing.StageFireBurst, 5f, back, 30f); fx.Burst(pos, FxWhite, 10, 200, Timing.StageFireBurst * 0.6f, 3.5f, back, 16f);
+                    fx.Ring(pos, FxAmber, 6, 46, Timing.StageFireBurst, 3f); fx.Shake(0.3f);
+                    break;
+                }
+                case GameEvent.Shatter:
+                {
+                    var rocks = Engine.Mission.Rocks;
+                    for (int i = 0; i < rocks.Count; i++)
+                    {
+                        if (!rocks[i].Broken || shownBroken[i]) continue;
+                        shownBroken[i] = true; rockViews[i].gameObject.SetActive(false);
+                        fx.Shatter(World(rocks[i].X, rocks[i].Y, -0.3f), (float)rocks[i].S * 2.2f, new Vector2((float)p.Vx, (float)-p.Vy));
+                    }
+                    fx.Shake(0.25f);
+                    break;
+                }
             }
         }
 
@@ -265,7 +311,7 @@ namespace KeplerDrift.Game
             {
                 sfx.Play(ev); haptics.Play(ev); HudLayer.OnEvent(ev); Vfx(ev);
                 // Hit-stop on perfect and hit; none on HEAT (the player already lost the lock, a second pause would prolong the penalty).
-                if (!ReduceMotion && (ev.Kind == GameEvent.Perfect || ev.Kind == GameEvent.Hit)) freezeUntil = Time.unscaledTime + HitStopSeconds;
+                if (!ReduceMotion && (ev.Kind == GameEvent.Perfect || ev.Kind == GameEvent.Hit || ev.Kind == GameEvent.Shatter)) freezeUntil = Time.unscaledTime + HitStopSeconds;
             }
         }
 
@@ -280,6 +326,14 @@ namespace KeplerDrift.Game
             foreach (var v in bodyViews) v.Sync(Engine);
             for (int i = 0; i < rockViews.Count; i++) { var r = m.Rocks[i]; rockViews[i].position = World(r.X, r.Y); rockViews[i].rotation = Quaternion.Euler(0, 0, -(float)(r.Rot * Mathf.Rad2Deg)); }
             for (int i = 0; i < sampleViews.Count; i++) { var s = m.Samples[i]; sampleViews[i].position = World(s.X, s.Y); sampleViews[i].gameObject.SetActive(!s.Taken); }
+            for (int i = 0; i < stageViews.Count; i++) { var s = m.Stages[i]; stageViews[i].position = World(s.X, s.Y); stageViews[i].gameObject.SetActive(!s.Taken); }
+            // Afterburn: a short flame puff every other engine frame for the whole 0.8 s window, so the player sees exactly how long
+            // rocks will break (the sound's roar decays over the same window).
+            if (Engine.Afterburn > 0 && Engine.Frame != lastFlameFrame && Engine.Frame % 2 == 0)
+            {
+                lastFlameFrame = Engine.Frame; var pr = Engine.Probe;
+                fx.Burst(World(pr.X, pr.Y, -0.3f), FxAmber, 3, 120, 0.22f, 3.5f, new Vector2((float)-pr.Vx, (float)pr.Vy), 24f);
+            }
             stationView.position = World(m.Station.X, m.Station.Y);
             probeView.Sync(Engine, ReduceMotion);
             puzzle.Sync(Engine, ReduceMotion);

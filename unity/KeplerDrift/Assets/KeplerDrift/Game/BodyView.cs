@@ -92,7 +92,11 @@ namespace KeplerDrift.Game
             wasLocked = locked;
             ringScale.Step(1f, Timing.LockRingSettle, 0.6f, Time.deltaTime);
             float alpha = locked ? 0.45f : 0.16f;
-            ring.startColor = ring.endColor = new Color(0.5f, 0.85f, 1f, alpha);
+            // Sling body (round 4): a warm white, thicker ring so "fly through me without holding" reads at a glance; the mission
+            // log line names it too (not colour alone). Locked, it looks like any ring.
+            bool sling = b.Sling && !locked;
+            ring.widthMultiplier = sling ? 1.8f : 1f;
+            ring.startColor = ring.endColor = sling ? new Color(1f, 0.93f, 0.8f, 0.34f) : new Color(0.5f, 0.85f, 1f, alpha);
             double rr = b.RingR * ringScale.Value;
             for (int i = 0; i < 64; i++)
             {

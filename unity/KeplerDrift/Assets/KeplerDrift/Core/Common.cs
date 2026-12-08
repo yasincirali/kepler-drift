@@ -49,7 +49,13 @@ namespace KeplerDrift.Core
         RelayLit,     // relay lit after a full lap (Value = relays lit so far)
         GateOpen,     // every relay of a gate is lit: the gate opens
         GateBlocked,  // free probe hit a closed gate: bounced back, no shield loss
-        WrongWay      // one-way ring entered against its arrow: lock refused
+        WrongWay,     // one-way ring entered against its arrow: lock refused
+        // Round 4 (2026-12-08, owner: "boost, rocket, shield or rock-breaking dynamics, without leaving the concept").
+        Slingshot,    // free probe crossed a sling body's ring without locking: speed x1.35 (Value = new speed x10)
+        StageArmed,   // kick stage capsule picked up: the next tap is a big free burn
+        StageFire,    // the armed tap: +5 speed, no fuel, afterburn window opens
+        Shatter,      // cracked rock broken by afterburn or high speed (no shield loss)
+        ShieldUp      // full lap inside a magnetosphere (Earth) restored one shield (once per mission)
     }
 
     public struct EventRecord
