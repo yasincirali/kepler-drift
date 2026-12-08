@@ -37,6 +37,10 @@ namespace KeplerDrift.Core
         // One-way ring: +1 / -1 = the only spin direction the ring accepts (Probe.Dir convention), 0 = any. Entering the other
         // way refuses the lock (no shield loss: it is a reading puzzle, the crash into the body is the real punishment).
         public int OneWay;
+        // Sling body (round 4): crossing its ring band WITHOUT holding gives a gravity-assist boost. Per body and not on every
+        // planet: on Mars/Venus a passing probe would gain speed by accident and the arrival rule (< 2.6) would get noisy.
+        // SlingReady re-arms once the probe is clearly out of the ring, so one pass = one boost.
+        public bool Sling, SlingReady = true;
 
         public Body(string id, string name, BodyKind kind, double x, double y, double r, bool hot = false, Rail rail = null)
         {
@@ -44,6 +48,10 @@ namespace KeplerDrift.Core
         }
 
         public double RingR { get { return R + RingMargin; } }
+        // Magnetosphere (round 4): a full lap around a body with a strong magnetic field restores one shield, once per mission.
+        // Real science (the field deflects charged particles); Earth now, Jupiter when System 2 exists. Derived from the kind so
+        // every mission gets it without data changes.
+        public bool Magneto { get { return Kind == BodyKind.Earth; } }
         public bool Moving { get { return Rail != null; } }
 
         public void RailStep(int n)

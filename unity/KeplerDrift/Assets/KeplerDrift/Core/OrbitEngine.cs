@@ -23,12 +23,23 @@ namespace KeplerDrift.Core
         public const double HeatRate = 1, HeatCool = 0.6, HeatAfter = 70;
         public const int InvulnFrames = 70;
         public const int RecaptureFrames = 30;
+        // Round 4 tools (2026-12-08). Sling: x1.35 capped at 8.5 so a chain of slings cannot fling the probe off screen in one
+        // frame; needs >= 2.0 to start (a drifting probe is not "flying by"). Kick stage: +5 (more than two normal burns) and a
+        // 48-frame (0.8 s) afterburn in which cracked rocks break. BreakSpeed 5.5: a sling pass from a ring of ~80 px breaks
+        // them too (4.4 x 1.35 = 5.9), a plain release does not.
+        public const double SlingGain = 1.35, SlingMax = 8.5, SlingMinSpeed = 2.0, SlingRearm = 20;
+        public const double StageDv = 5;
+        public const int AfterburnFrames = 48;
+        public const double BreakSpeed = 5.5;
 
         public readonly Mission Mission;
         public readonly ProbeShip Probe = new ProbeShip();
         public Mode Mode { get; private set; }
         public int Frame { get; private set; }
         public int Fuel, Shield, SamplesTaken, Chain, Invuln, RelaysLit;
+        public bool StageArmed;     // a kick stage is loaded: the next burn is the big free one
+        public int Afterburn;       // frames left in which cracked rocks break
+        public bool ShieldRestored; // the once-per-mission magnetosphere refill was used
         public double Heat;         // 0-100 (%)
         public double CameraY;      // top edge of the view (world px)
         public bool Docked { get; private set; }
@@ -87,6 +98,16 @@ namespace KeplerDrift.Core
         public void Burn()
         {
             if (Mode != Mode.Play) return;
+            if (StageArmed)
+            {
+                // Kick stage: same direction rule as a burn (along velocity), no fuel, opens the afterburn window.
+                StageArmed = false; Afterburn = AfterburnFrames;
+                var q = Probe; double ql = q.Speed;
+                double qx = ql > 0.01 ? q.Vx / ql : 0, qy = ql > 0.01 ? q.Vy / ql : -1;
+                q.Vx += qx * StageDv; q.Vy += qy * StageDv;
+                Emit(GameEvent.StageFire);
+                return;
+            }
             if (Fuel <= 0) { Emit(GameEvent.DryTick); return; }
             Fuel--;
             var p = Probe; double l = p.Speed;
@@ -108,6 +129,7 @@ namespace KeplerDrift.Core
             }
             if (Mode == Mode.Play) StepProbe();
             if (Invuln > 0) Invuln--;
+            if (Afterburn > 0) Afterburn--;
             StepFeel();
             StepCamera();
         }
@@ -126,6 +148,10 @@ namespace KeplerDrift.Core
                 TangentVelocity(out p.Vx, out p.Vy);
                 // A tentative lock does not light a relay: a fuel tap that brushed the ring must not solve the puzzle.
                 if (b.Relay && !b.Lit && p.Total >= Const.Tau && (!p.Tentative || p.Confirmed)) LightRelay(b);
+                // Magnetosphere: same "one full confirmed lap" skill as a relay; only when a shield is actually missing, so the
+                // opening lap around Earth (full shields) does not spend it.
+                if (b.Magneto && !ShieldRestored && Shield < Mission.ShieldMax && p.Total >= Const.Tau && (!p.Tentative || p.Confirmed))
+                { ShieldRestored = true; Shield++; Emit(GameEvent.ShieldUp, Shield); }
                 // HEAT: Venus is close to the sun; 1% per frame while locked -> burns out in ~1.7 s. This forbids taking a
                 // brake lap at Venus ("pass fast, don't linger"): on burn-out the probe is forcibly released (not perfect),
                 // the finger is "consumed" so a player still holding does not re-lock onto Venus on the same frame and burn
@@ -140,10 +166,41 @@ namespace KeplerDrift.Core
             {
                 p.X += p.Vx; p.Y += p.Vy;
                 if (held && !consumed) TryLock();
-                if (!p.Locked) Collide();
+                if (!p.Locked) { Slingshots(); Collide(); }
             }
             if (!p.Locked || !p.Lock.Hot) Heat = Math.Max(0, Heat - HeatCool);
             CollectSamples();
+            CollectStages();
+        }
+
+        // Gravity assist, simplified on purpose: speed grows, direction stays. A real assist also bends the path; bending made
+        // the outcome unreadable in a one-finger game (the player could not predict where the probe would go). Holding the finger
+        // locks onto the ring as usual (LockRange reaches far beyond the band), so "don't hold" is the whole input.
+        void Slingshots()
+        {
+            var p = Probe;
+            foreach (var b in Mission.Bodies)
+            {
+                if (!b.Sling) continue;
+                double d = Hyp(p.X - b.X, p.Y - b.Y);
+                if (d > b.RingR + SlingRearm) { b.SlingReady = true; continue; }
+                if (!b.SlingReady || d > b.RingR || d < b.R + 3) continue;
+                double sp = p.Speed;
+                if (sp < SlingMinSpeed) continue;
+                b.SlingReady = false;
+                double k = Math.Min(SlingMax, sp * SlingGain) / sp;
+                p.Vx *= k; p.Vy *= k;
+                Emit(GameEvent.Slingshot, (int)Math.Round(p.Speed * 10));
+            }
+        }
+
+        void CollectStages()
+        {
+            foreach (var s in Mission.Stages)
+            {
+                if (s.Taken || StageArmed) continue;   // one loaded at a time: a second capsule waits in place
+                if (Hyp(Probe.X - s.X, Probe.Y - s.Y) < StagePod.PickupR) { s.Taken = true; StageArmed = true; Emit(GameEvent.StageArmed); }
+            }
         }
 
         void StepFeel()
@@ -299,7 +356,17 @@ namespace KeplerDrift.Core
             var p = Probe; double dx, dy, d, nx, ny;
             foreach (var r in Mission.Rocks)
             {
+                if (r.Broken) continue;
                 dx = p.X - r.X; dy = p.Y - r.Y; d = Hyp(dx, dy);
+                // Cracked rock + afterburn or high speed: it breaks, the probe keeps its line and loses 8% speed (it did hit
+                // something). Checked before invulnerability: breaking is not a hit.
+                if (d < r.HitR && r.Breakable && (Afterburn > 0 || p.Speed >= BreakSpeed))
+                {
+                    r.Broken = true; p.Vx *= 0.92; p.Vy *= 0.92;
+                    Emit(GameEvent.Shatter);
+                    if (r.HoldsSample) { SamplesTaken++; Emit(GameEvent.Sample, SamplesTaken); }
+                    continue;
+                }
                 if (d < r.HitR && Invuln <= 0)
                 {
                     Bounce(dx / (d == 0 ? 1 : d), dy / (d == 0 ? 1 : d), 0.6); LoseShield(GameEvent.Hit);

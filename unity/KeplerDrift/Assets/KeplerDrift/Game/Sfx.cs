@@ -99,6 +99,23 @@ namespace KeplerDrift.Game
                     Add(Wave.Sine, 80, 0.18, 0.35, 0, 50); break;
                 case GameEvent.WrongWay:
                     Add(Wave.Triangle, 660, 0.06, 0.1); Add(Wave.Triangle, 440, 0.08, 0.1, 0.08); break;
+                // Round 4 (2026-12-08). Sling: a doppler swell, low sine climbing an octave with air rising under it, timed with
+                // the haptic swell. Stage armed: a latch click and a short rising charge. Stage fire: noise burst + 60 Hz thump,
+                // the roar decaying in ~0.8 s (same window as the afterburn, so the sound tells you how long rocks will break).
+                // Shatter: bright noise crack plus three falling grit ticks.
+                case GameEvent.Slingshot:
+                    Add(Wave.Sine, 180, 0.6, 0.18, 0, 360, 0.25); Add(Wave.Noise, 600, 0.55, 0.09, 0.05, 3000, 0.3);
+                    Add(Wave.Triangle, 783.99, 0.25, 0.07, 0.4); break;
+                case GameEvent.StageArmed:
+                    Add(Wave.Noise, 2500, 0.03, 0.18); Add(Wave.Sine, 440, 0.22, 0.09, 0.03, 880, 0.02); break;
+                case GameEvent.StageFire:
+                    Add(Wave.Noise, 900, 0.8, 0.3, 0, 200, 0.004); Add(Wave.Sine, 60, 0.35, 0.45, 0, 40); Add(Wave.Saw, 110, 0.5, 0.08, 0, 70); break;
+                case GameEvent.Shatter:
+                    Add(Wave.Noise, 4000, 0.09, 0.32); Add(Wave.Sine, 140, 0.12, 0.25, 0, 70);
+                    for (int i = 0; i < 3; i++) Add(Wave.Noise, 3000 - i * 600, 0.04, 0.1, 0.08 + i * 0.07); break;
+                case GameEvent.ShieldUp:   // magnetosphere: a shimmering upward sweep, then a soft chime on the shield's note
+                    Add(Wave.Sine, 330, 0.5, 0.1, 0, 990, 0.15); Add(Wave.Sine, 335, 0.5, 0.06, 0, 1000, 0.15);
+                    Add(Wave.Triangle, Penta(ev.Value + 4), 0.45, 0.09, 0.42); break;
                 case GameEvent.SignalLost:   // lost: hum cuts hard (a disconnection feel), 80->45 Hz saw "power loss"
                     humTarget = 0; hum = 0; crackleTarget = 0;
                     Add(Wave.Saw, 80, 0.65, 0.15, 0, 45); break;   // TODO lowpass 2000->100

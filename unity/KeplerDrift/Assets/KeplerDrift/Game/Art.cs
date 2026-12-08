@@ -9,7 +9,7 @@ namespace KeplerDrift.Game
     public static class Art
     {
         static readonly Vector3 Sun = new Vector3(-0.62f, 0.62f, 0.48f).normalized;   // texture space, y up (Unity)
-        static Sprite glow, nebula, shaft, vignette, grain; static readonly Sprite[] rocks = new Sprite[3];
+        static Sprite glow, nebula, shaft, vignette, grain; static readonly Sprite[] rocks = new Sprite[3], cracked = new Sprite[3], shards = new Sprite[4];
 
         static float Hash(float x, float y) { float s = Mathf.Sin(x * 127.1f + y * 311.7f) * 43758.5453f; return s - Mathf.Floor(s); }
 
@@ -59,6 +59,69 @@ namespace KeplerDrift.Game
             }
             t.SetPixels32(p); t.Apply();
             return rocks[variant] = Sprite.Create(t, new Rect(0, 0, N, N), new Vector2(0.5f, 0.5f), N);
+        }
+
+        // Cracked rock (round 4, 2026-12-08): the same lit rock with three warm fissures running from a point near the centre to
+        // the edge, glowing faintly from inside. Why a shape cue and not only a tint: "this one breaks" must read for colour-blind
+        // players too, and fissures are what a real fractured boulder looks like. Pixels near a fissure line darken at the rim
+        // and glow amber in the core (1.2 px wide at 64 px).
+        public static Sprite CrackedRock(int variant)
+        {
+            variant = Mathf.Abs(variant) % cracked.Length;
+            if (cracked[variant] != null) return cracked[variant];
+            var src = Rock(variant).texture; const int N = 64;
+            var t = new Texture2D(N, N, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+            var p = src.GetPixels32();
+            float ox = (Hash(variant, 11) - 0.5f) * 0.3f, oy = (Hash(variant, 12) - 0.5f) * 0.3f;
+            for (int y = 0; y < N; y++) for (int x = 0; x < N; x++)
+            {
+                int i = y * N + x; if (p[i].a == 0) continue;
+                float dx = (x + 0.5f) / N * 2 - 1 - ox, dy = (y + 0.5f) / N * 2 - 1 - oy;
+                float best = 9;
+                for (int k = 0; k < 3; k++)
+                {
+                    // Each fissure is a ray with a slight zigzag (sine on the distance along it).
+                    float a = Hash(variant * 5 + k, 13) * 6.28f + k * 2.1f, cx = Mathf.Cos(a), cy = Mathf.Sin(a);
+                    float along = dx * cx + dy * cy; if (along < 0) continue;
+                    float side = -dx * cy + dy * cx + Mathf.Sin(along * 14 + k) * 0.035f;
+                    best = Mathf.Min(best, Mathf.Abs(side) * N * 0.5f / (0.6f + along));
+                }
+                if (best > 2.2f) continue;
+                float core = Mathf.Clamp01(1.2f - best), rim = Mathf.Clamp01(2.2f - best) * 0.6f;
+                var c = p[i];
+                float r = c.r * (1 - rim) + 255 * core, g = c.g * (1 - rim) + 170 * core, b = c.b * (1 - rim) + 90 * core;
+                p[i] = new Color32((byte)Mathf.Min(255, r), (byte)Mathf.Min(255, g), (byte)Mathf.Min(255, b), c.a);
+            }
+            t.SetPixels32(p); t.Apply();
+            return cracked[variant] = Sprite.Create(t, new Rect(0, 0, N, N), new Vector2(0.5f, 0.5f), N);
+        }
+
+        // Shard: an angular 4-6 sided chip of the same rock (lit from the shared sun, one bright facet), for the shatter burst.
+        public static Sprite Shard(int variant)
+        {
+            variant = Mathf.Abs(variant) % shards.Length;
+            if (shards[variant] != null) return shards[variant];
+            const int N = 32; var t = new Texture2D(N, N, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+            var p = new Color32[N * N]; int sides = 4 + variant % 3;
+            var vx = new float[sides]; var vy = new float[sides];
+            for (int k = 0; k < sides; k++) { float a = (k + Hash(variant, k) * 0.6f) / sides * 6.28f, r = 0.55f + Hash(k, variant + 3) * 0.4f; vx[k] = Mathf.Cos(a) * r; vy[k] = Mathf.Sin(a) * r; }
+            for (int y = 0; y < N; y++) for (int x = 0; x < N; x++)
+            {
+                float dx = (x + 0.5f) / N * 2 - 1, dy = (y + 0.5f) / N * 2 - 1; bool inside = true; int facet = 0; float fd = 9;
+                for (int k = 0; k < sides; k++)
+                {
+                    int j = (k + 1) % sides; float ex = vx[j] - vx[k], ey = vy[j] - vy[k];
+                    float cross = ex * (dy - vy[k]) - ey * (dx - vx[k]);
+                    if (cross < 0) { inside = false; break; }
+                    float dist = cross / Mathf.Sqrt(ex * ex + ey * ey); if (dist < fd) { fd = dist; facet = k; }
+                }
+                if (!inside) { p[y * N + x] = new Color32(0, 0, 0, 0); continue; }
+                float na = (facet + 0.5f) / sides * 6.28f; float lit = Mathf.Clamp01(Mathf.Cos(na) * Sun.x + Mathf.Sin(na) * Sun.y) * 0.6f + 0.25f;
+                float g = lit * (0.9f + Hash(x, y) * 0.1f);
+                p[y * N + x] = new Color32((byte)(g * 200), (byte)(g * 188), (byte)(g * 172), 255);
+            }
+            t.SetPixels32(p); t.Apply();
+            return shards[variant] = Sprite.Create(t, new Rect(0, 0, N, N), new Vector2(0.5f, 0.5f), N);
         }
 
         // Small spacecraft built from rectangles: a body and two solar panels. Used for the probe, relays and (larger) the station.

@@ -38,6 +38,18 @@ namespace KeplerDrift.Core
     {
         public double X, Y, Vx, S, Rot, Spin;
         public double HitR { get { return S * 0.85 + 3; } }   // slightly inside the drawn polygon: grazing is forgiven
+        // Cracked rock (round 4): breaks instead of hurting when hit during afterburn or at high speed. HoldsSample = one of
+        // the mission's samples is inside, so breaking is a choice with a reward (the star), not only a way through.
+        public bool Breakable, Broken, HoldsSample;
+    }
+
+    // Kick stage capsule (round 4): the "rocket" the owner asked for, kept inside the one-finger rule. Picking it up does not
+    // fire anything; it arms the next tap. Why not a new gesture (double tap): one finger, three actions is the thesis.
+    public sealed class StagePod
+    {
+        public const double PickupR = 18;
+        public readonly double X, Y; public bool Taken;
+        public StagePod(double x, double y) { X = x; Y = y; }
     }
 
     public sealed class Mission
@@ -52,6 +64,7 @@ namespace KeplerDrift.Core
         public readonly List<SamplePod> Samples = new List<SamplePod>();
         public readonly List<Rock> Rocks = new List<Rock>();
         public readonly List<Gate> Gates = new List<Gate>();
+        public readonly List<StagePod> Stages = new List<StagePod>();
         public string StartId;
         // Story (docs/story.md). Keys into the view's string table, not text: Core stays language-free. StoryBefore = one log
         // line shown as the mission opens (never blocks input); StoryAfter = 2-3 lines after docking. Signal = the docking
@@ -79,11 +92,11 @@ namespace KeplerDrift.Core
 
         // Campaign order. Two missions for now (the Mars reference + the first puzzle mission); docking moves to the next one,
         // the last one loops back to the first so the build is always playable end to end.
-        public static readonly string[] Campaign = { "mars", "relay" };
+        public static readonly string[] Campaign = { "mars", "relay", "kick" };
 
         public static Mission ById(string id)
         {
-            switch (id) { case "relay": return Relay(); default: return Mars(); }
+            switch (id) { case "relay": return Relay(); case "kick": return Kick(); default: return Mars(); }
         }
 
         public static string NextId(string id)
@@ -132,6 +145,30 @@ namespace KeplerDrift.Core
             m.Samples.Add(new SamplePod(160, 1520));
             m.Samples.Add(new SamplePod(240, 1060));
             m.Samples.Add(new SamplePod(300, 600));
+            return m;
+        }
+
+        // KICK (round 4, 2026-12-08): teaches the three new tools together. A wall of cracked rocks crosses the lane; it can be
+        // broken two ways: pick up the kick stage above Earth and tap inside the line (afterburn), or skim Ceres' ring without
+        // holding (slingshot) and arrive fast. A plain release from Earth (4.4 px/frame) is too slow and costs a shield. One of
+        // the cracked rocks holds a sample, so the third star asks you to break the right one. First-pass numbers, MissionBot-checked.
+        public static Mission Kick()
+        {
+            var m = new Mission { Id = "kick", Name = "MISSION 5 · KICK", StartId = "earth", WorldH = 2000,
+                StoryBefore = "story.kick.before" };
+            m.Bodies.Add(new Body("earth", "EARTH", BodyKind.Earth, 210, 1800, 34));
+            m.Bodies.Add(new Body("ceres", "CERES", BodyKind.Rock, 120, 1330, 17) { Sling = true });
+            m.Bodies.Add(new Body("mars", "MARS", BodyKind.Mars, 220, 520, 40));
+            m.Station = new Station("MARS BASE", 345, 400);
+            m.Route.AddRange(new[] { "earth", "ceres", "mars", "station" });
+            m.Stages.Add(new StagePod(210, 1590));
+            // Rock line at y 1060: 17 cracked rocks 24.75 px apart. Neighbours sit closer than two hit radii (2 x 13.2), so a
+            // point probe cannot slip through a gap: the line is a real wall. Static (Vx 0): the lesson is "arrive fast", not
+            // "time the flow". A 4 px zigzag keeps it from reading as a ruler-straight UI element.
+            for (int i = 0; i < 17; i++)
+                m.Rocks.Add(new Rock { X = 12 + i * 24.75, Y = 1060 + (i % 2 == 0 ? 0 : 4), S = 12, Rot = i * 0.7, Breakable = true, HoldsSample = i == 11 });
+            m.Samples.Add(new SamplePod(300, 1660));
+            m.Samples.Add(new SamplePod(120, 760));
             return m;
         }
 

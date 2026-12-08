@@ -89,6 +89,13 @@ daily one-shot puzzle with a shareable result grid (with Deep Space's daily seed
 Rejected: light-speed input delay (breaks the one-finger feel), branching dialogue (breaks the arcade rhythm).
 Story: told as short mission-log lines between missions and in codex cards, no cutscenes; tone is the owner's call.
 
+Round 4 built (2026-12-08, owner: "boost, rocket, shield, rock breaking, without leaving the concept"; rock breaking must
+look good): **slingshot** (sling bodies: cross the ring band without holding = speed x1.35, cap 8.5, once per pass, direction
+unchanged so it stays readable), **kick stage** (capsule arms the next tap: +5, no fuel, 0.8 s afterburn), **cracked rocks**
+(break during afterburn or at >= 5.5, one may hold a sample; otherwise a normal hit), **magnetosphere** (a full confirmed lap
+around Earth restores one shield, once per mission, only when one is missing). Test mission `Mission.Kick()` ("MISSION 5 ·
+KICK"): a sealed wall of cracked rocks, solvable with the stage or a Ceres slingshot. Next: signal-decoding puzzle between
+missions, relay-route mission type. Rejected: double-tap rocket, shooting rocks, upgrade shop in v1.
 Round 2 built (2026-12-07, owner: "story + graphics, animation, sfx, vfx; vibration must feel satisfying"):
 - **Signal beat** on the RELAY docking card: scrolling waveform, typed log, radio static, and the 3-short-1-long pulse on
   sound + haptic + HUD from one shared `Core/SignalPattern` (frame based, so the three channels cannot drift apart).

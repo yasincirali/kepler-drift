@@ -13,7 +13,7 @@ namespace KeplerDrift.Game
 {
     public sealed class Fx : MonoBehaviour
     {
-        const int MaxDots = 128, MaxRings = 10, RingPoints = 48;
+        const int MaxDots = 160, MaxRings = 10, RingPoints = 48, MaxShards = 40;
         const float ShakeMaxPx = 9f, ShakeDecay = 1f / Timing.ShakeDecay;
 
         struct Dot { public Vector3 p, v; public float life, max, s0, s1; public Color c; }
@@ -22,6 +22,9 @@ namespace KeplerDrift.Game
         readonly Dot[] dots = new Dot[MaxDots]; readonly SpriteRenderer[] dotViews = new SpriteRenderer[MaxDots];
         readonly RingFx[] rings = new RingFx[MaxRings]; readonly LineRenderer[] ringViews = new LineRenderer[MaxRings];
         int nextDot, nextRing; float trauma, seed;
+        // Shards (round 4): real rock chips with spin, so a break reads as "the rock came apart", not as generic sparks.
+        struct ShardFx { public Vector3 p, v; public float life, max, rot, spin, size; }
+        readonly ShardFx[] shards = new ShardFx[MaxShards]; readonly SpriteRenderer[] shardViews = new SpriteRenderer[MaxShards]; int nextShard;
         public bool ReduceMotion;
 
         void Awake()
@@ -40,7 +43,49 @@ namespace KeplerDrift.Game
                 lr.sharedMaterial = mat; lr.sortingOrder = 6; lr.enabled = false;
                 ringViews[i] = lr;
             }
+            for (int i = 0; i < MaxShards; i++)
+            {
+                var g = new GameObject("fx_shard"); g.transform.SetParent(transform);
+                var sr = g.AddComponent<SpriteRenderer>(); sr.sprite = Art.Shard(i); sr.sortingOrder = 5; sr.enabled = false;
+                shardViews[i] = sr;
+            }
             seed = Random.value * 100f;
+        }
+
+        // Rock break (owner 2026-12-08: "the ship breaking rocks should have a nice animation"). Order on screen, cause first:
+        //   0 ms   white flash + hot core where the rock was (the impact point)
+        //   0 ms   8-10 shards fly out: biased forward along the probe's path (momentum carries through, 35% of its velocity),
+        //          each spinning, slowing with drag, fading over ~0.6 s
+        //   0 ms   amber sparks, fast and short (the fissures' heat escaping)
+        //   40 ms  dust: slow, large, grey puffs that linger longest (the cloud the ship has just punched through)
+        //   shockwave ring, ease-out expo
+        // Reduced motion: shards stay in place and fade (the rock visibly broke, nothing flies), no shake (GameRoot).
+        public void Shatter(Vector3 pos, float rockSize, Vector2 probeVel)
+        {
+            var carry = (Vector3)(probeVel * 60f * 0.35f);   // probe px/frame -> px/s, 35% carried into the debris
+            int n = 8 + Random.Range(0, 3);
+            for (int i = 0; i < n; i++)
+            {
+                float a = (i + Random.value * 0.7f) / n * Mathf.PI * 2, sp = 70f + Random.value * 110f;
+                ref var s = ref shards[nextShard];
+                s.p = pos + new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0) * rockSize * 0.3f;
+                s.v = ReduceMotion ? Vector3.zero : new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0) * sp + carry;
+                s.rot = Random.value * 360f; s.spin = ReduceMotion ? 0 : (Random.value - 0.5f) * 900f;
+                s.size = rockSize * (0.28f + Random.value * 0.3f);
+                s.max = s.life = Timing.ShatterBurst * (1.2f + Random.value * 0.6f);
+                nextShard = (nextShard + 1) % MaxShards;
+            }
+            Burst(pos, new Color(1f, 1f, 1f, 0.95f), 1, 0, 0.12f, rockSize * 2.2f);                 // flash
+            Burst(pos, new Color(1f, 0.72f, 0.35f), 12, 220, Timing.ShatterBurst * 0.6f, 2.5f);     // sparks
+            for (int i = 0; i < 6; i++)                                                             // dust
+            {
+                ref var d = ref dots[nextDot];
+                float a = Random.value * Mathf.PI * 2;
+                d.p = pos; d.v = ReduceMotion ? Vector3.zero : new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0) * (20f + Random.value * 35f) + carry * 0.4f;
+                d.max = d.life = Timing.ShatterBurst * 2.2f; d.s0 = rockSize * 0.9f; d.s1 = rockSize * 2.4f; d.c = new Color(0.62f, 0.6f, 0.57f, 0.35f);
+                nextDot = (nextDot + 1) % MaxDots;
+            }
+            Ring(pos, new Color(1f, 0.85f, 0.6f, 0.7f), rockSize * 0.6f, rockSize * 3.2f, Timing.ShatterBurst, 2f);
         }
 
         // Dots fly out evenly around a circle (plus jitter) or inside a cone when dir is non-zero (flame, debris off a wall).
@@ -92,6 +137,16 @@ namespace KeplerDrift.Game
                 v.enabled = true; v.transform.position = d.p;
                 v.transform.localScale = Vector3.one * Mathf.Lerp(d.s0, d.s1, u * u);
                 v.color = new Color(d.c.r, d.c.g, d.c.b, d.c.a * (1 - u));
+            }
+            for (int i = 0; i < MaxShards; i++)
+            {
+                ref var s = ref shards[i]; var v = shardViews[i];
+                if (s.life <= 0) { if (v.enabled) v.enabled = false; continue; }
+                s.life -= dt; float u = 1 - Mathf.Clamp01(s.life / s.max);
+                s.p += s.v * dt; s.v *= 1f - 1.8f * dt; s.rot += s.spin * dt;   // less drag than sparks: rock is heavy
+                v.enabled = true; v.transform.position = s.p; v.transform.rotation = Quaternion.Euler(0, 0, s.rot);
+                v.transform.localScale = Vector3.one * s.size * (1 - u * 0.35f);
+                v.color = new Color(1, 1, 1, 1 - u * u);   // holds its opacity, then fades at the end (rock does not "evaporate")
             }
             for (int i = 0; i < MaxRings; i++)
             {

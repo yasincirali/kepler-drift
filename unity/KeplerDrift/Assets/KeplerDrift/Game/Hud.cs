@@ -182,6 +182,12 @@ namespace KeplerDrift.Game
                 case GameEvent.GateOpen: t = Strings.Get("gate_open"); c = Color.white; break;
                 case GameEvent.GateBlocked: t = Strings.Get("gate_closed"); c = Amber; break;
                 case GameEvent.WrongWay: t = Strings.Get("wrong_way"); c = Amber; break;
+                // Round 4: rewards in white/gold family, words carry the meaning (never colour alone).
+                case GameEvent.Slingshot: t = Strings.Get("slingshot"); c = Color.white; break;
+                case GameEvent.StageArmed: t = Strings.Get("stage_armed"); break;
+                case GameEvent.StageFire: t = Strings.Get("stage_fire"); c = Color.white; break;
+                case GameEvent.Shatter: t = Strings.Get("shatter"); c = Color.white; break;
+                case GameEvent.ShieldUp: t = Strings.Get("shield_up"); c = Color.white; break;
             }
             if (t == null) return;
             toast.text = t; toast.style.color = c; toastFrames = 70;
@@ -199,7 +205,9 @@ namespace KeplerDrift.Game
             // Below the docking threshold: white + "DOCK" note, the "you can come in now" signal (not colour alone).
             speed.text = sp.ToString("0.0", Strings.Culture); speed.style.color = safe ? Color.white : Cyan; speedNote.text = safe ? Strings.Get("landing") : "";
             string f = ""; for (int i = 0; i < Mission.FuelMax; i++) f += i < e.Fuel ? "▮" : "▯";
-            fuel.text = f; fuel.style.color = e.Fuel <= 0 ? Amber : Cyan;
+            // A loaded kick stage shows as a "+" after the fuel cells: the next tap is free and bigger (shape, not colour only).
+            if (e.StageArmed) f += " +";
+            fuel.text = f; fuel.style.color = e.Fuel <= 0 && !e.StageArmed ? Amber : Cyan;
             bool hot = e.Heat > 60; var hc = hot ? Amber : Cyan;
             heatLabel.style.visibility = heatBar.style.visibility = e.Heat > 0 ? Visibility.Visible : Visibility.Hidden;
             heatLabel.text = Strings.Get("heat") + " " + Math.Round(e.Heat) + "%"; heatLabel.style.color = hc;
