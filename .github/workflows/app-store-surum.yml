@@ -1,0 +1,58 @@
+name: App Store — sürüm hazırla
+
+# Yalnız elle tetiklenir (yasin 2026-12-08). Build'i ios-testflight.yml yükler;
+# bu iş ASC'de sürüm kaydını, sürüm notunu ve build bağını hazırlar.
+# gonder=false (varsayılan): yalnız hazırlar. gonder=true: incelemeye gönderir
+# (yayın yine ASC'de elle). main dışından çalışmaz.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Sürüm (örn. 1.2.0)"
+        required: true
+      build:
+        description: "Build numarası (boş = bu sürümün son TestFlight build'i)"
+        required: false
+      notlar:
+        description: "Sürüm notu, tüm dillere aynı (empty = store_listing files)"
+        required: false
+      gonder:
+        description: "İncelemeye gönder"
+        type: boolean
+        default: false
+      idfa:
+        description: "Uygulama reklam kimliği (IDFA) kullanıyor"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  surum:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.2'
+          bundler-cache: true
+          working-directory: ios
+      - name: Fastlane surum_cikar
+        working-directory: ios
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_CONTENT: ${{ secrets.ASC_KEY_CONTENT }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          ITC_TEAM_ID: ${{ secrets.ITC_TEAM_ID }}
+          VERSION: ${{ inputs.version }}
+          BUILD: ${{ inputs.build }}
+          NOTLAR: ${{ inputs.notlar }}
+          GONDER: ${{ inputs.gonder }}
+          IDFA: ${{ inputs.idfa }}
+        run: |
+          bundle exec fastlane surum_cikar \
+            version:"$VERSION" build:"$BUILD" notlar:"$NOTLAR" gonder:"$GONDER" idfa:"$IDFA"
