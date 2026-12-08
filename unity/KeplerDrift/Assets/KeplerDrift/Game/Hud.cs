@@ -14,6 +14,7 @@ namespace KeplerDrift.Game
     {
         public Font monoFont;   // TODO: IBM Plex Mono (OFL) under Assets/KeplerDrift/Fonts; when empty, Unity's built-in font
         public Action OnRetry, OnNext; public Action<bool> OnMuteChanged;
+        public Action<DecodeResult, bool> OnDecode;   // GameRoot plays the matching sound + haptic (three channels)
 
         static readonly Color Cyan = new Color(0x7f / 255f, 0xd8 / 255f, 1f), Amber = new Color(1f, 0xb3 / 255f, 0x47 / 255f);
 
@@ -27,6 +28,9 @@ namespace KeplerDrift.Game
         const int WaveBars = 24;
         Label storyLine, storyText; VisualElement signalBox; readonly VisualElement[] bars = new VisualElement[WaveBars];
         int storyFrames; string storyFull = ""; bool storySkip;
+        // Decode pad (round 4): under the waveform on a Signal card. Slots show the pattern as shapes (▮ short, ▮▮▮ long, hollow
+        // = not answered yet; same glyph family as the fuel row, known to be in the font), so progress never rests on colour. Press = spring to 0.97 like other buttons; a wrong answer flashes amber.
+        VisualElement decodePad; Label decodeSlots, decodeHint; SignalDecoder decoder; float padDownAt = -1, wrongAt = -9; Spring padPress;
         // Card motion (plan table, docs/sound-and-feel.md): enter 280 ms ease-out (title 0, stars 80 ms apart, button last), exit
         // 160 ms ease-in; buttons answer the finger with a spring (0.96 and back). Unscaled time: hit-stop must not stall the UI.
         VisualElement card; float cardShownAt = -1, cardExitAt = -1; bool lastPlay = true;
@@ -47,6 +51,7 @@ namespace KeplerDrift.Game
         public void Begin(OrbitEngine engine)
         {
             e = engine; hintFrames = 0; toastFrames = 0; storyFrames = 0; storySkip = false;
+            decoder = SignalDecoder.ForSignal(); padDownAt = -1; wrongAt = -9;
             storyFull = engine.Mission.StoryBefore != null ? Strings.Get(engine.Mission.StoryBefore) : "";
             // Exit: the card leaves in 160 ms ease-in over the new mission instead of vanishing (Sync runs it).
             if (built && endPanel.style.display == DisplayStyle.Flex) { cardExitAt = Time.unscaledTime; endPanel.pickingMode = PickingMode.Ignore; }
@@ -114,6 +119,14 @@ namespace KeplerDrift.Game
             }
             storyText = Text(signalBox, 11, false, "", 1f); storyText.style.marginTop = 10; storyText.style.whiteSpace = WhiteSpace.Normal;
             storyText.style.color = Cyan; storyText.style.width = 260;
+            decodePad = new VisualElement(); decodePad.style.width = 260; decodePad.style.height = 64; decodePad.style.marginTop = 12;   // >= 44 pt, wide: it is the whole input
+            decodePad.style.alignItems = Align.Center; decodePad.style.justifyContent = Justify.Center; Border(decodePad, Cyan, 0.7f);
+            decodeSlots = Text(decodePad, 18, true, "", 1f); decodeSlots.style.letterSpacing = 6; decodeSlots.style.color = Cyan;
+            decodeHint = Text(decodePad, 9, false, Strings.Get("decode_pad"), 0.7f); decodeHint.style.marginTop = 4;
+            decodePad.RegisterCallback<PointerDownEvent>(_ => { if (decoder != null && !decoder.Solved) padDownAt = Time.unscaledTime; }, TrickleDown.TrickleDown);
+            decodePad.RegisterCallback<PointerUpEvent>(_ => PadUp());
+            decodePad.RegisterCallback<PointerCancelEvent>(_ => padDownAt = -1);
+            signalBox.Add(decodePad);
             retryButton = new Button(() => { if (e != null && e.Mode == Mode.Done) OnNext?.Invoke(); else OnRetry?.Invoke(); }) { text = Strings.Get("retry") };
             retryButton.style.width = 150; retryButton.style.height = 44; retryButton.style.marginTop = 20; retryButton.style.fontSize = 14;   // 44 pt (HIG)
             retryButton.style.backgroundColor = Color.clear; retryButton.style.color = Color.white; Border(retryButton, Cyan, 0.9f);
@@ -122,6 +135,31 @@ namespace KeplerDrift.Game
             card.RegisterCallback<PointerDownEvent>(_ => storySkip = true);   // tap completes the typed log
             endPanel.style.display = DisplayStyle.None; root.Add(endPanel);
             built = true;
+        }
+
+        void PadUp()
+        {
+            if (padDownAt < 0 || decoder == null) return;
+            int frames = Mathf.RoundToInt((Time.unscaledTime - padDownAt) * 60f); padDownAt = -1;
+            bool isLong = frames >= SignalDecoder.LongThreshold;
+            var r = decoder.Press(frames);
+            if (r == DecodeResult.Wrong) wrongAt = Time.unscaledTime;
+            OnDecode?.Invoke(r, isLong);
+        }
+
+        void SyncDecode(bool reduceMotion)
+        {
+            string s = "";
+            for (int i = 0; i < decoder.Length; i++) s += (i < decoder.Progress || decoder.Solved ? (decoder.Expects(i) ? "▮▮▮" : "▮") : (decoder.Expects(i) ? "▯▯▯" : "▯")) + (i < decoder.Length - 1 ? " " : "");
+            decodeSlots.text = s;
+            bool wrong = Time.unscaledTime - wrongAt < Timing.WrongWayFlash * 2;
+            decodeSlots.style.color = decoder.Solved ? Color.white : wrong ? Amber : Cyan;
+            decodeHint.text = decoder.Solved ? Strings.Get("decoded") : Strings.Get("decode_pad");
+            Border(decodePad, decoder.Solved ? Color.white : wrong ? Amber : Cyan, 0.7f);
+            if (padPress.Value == 0) padPress.Snap(1);
+            padPress.Step(padDownAt >= 0 ? 0.97f : 1f, Timing.ButtonSettle, 0.7f, Time.unscaledDeltaTime);
+            float k = reduceMotion ? 1 : padPress.Value; decodePad.style.scale = new Scale(new Vector3(k, k, 1));
+            decodePad.style.backgroundColor = padDownAt >= 0 ? new Color(Cyan.r, Cyan.g, Cyan.b, 0.16f) : Color.clear;
         }
 
         VisualElement Column()
@@ -277,7 +315,9 @@ namespace KeplerDrift.Game
                 bars[i].style.height = sf < 0 ? 3 : h;
                 bars[i].style.opacity = p < 0 ? 0.35f : 1f;
             }
-            storyText.text = Typed(e.Mission.StoryAfter != null ? Strings.Get(e.Mission.StoryAfter) : "", sf, reduceMotion || storySkip);
+            string story = e.Mission.StoryAfter != null ? Strings.Get(e.Mission.StoryAfter) : "";
+            storyText.text = Typed(story, sf, reduceMotion || storySkip) + (decoder != null && decoder.Solved ? "\n" + Strings.Get("story." + e.Mission.Id + ".decoded") : "");
+            if (decoder != null) SyncDecode(reduceMotion);
         }
 
         // Safe area: the notch and home indicator must not cut into the HUD.

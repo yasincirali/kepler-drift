@@ -6,9 +6,10 @@ What to try:
 2. Breaking rocks: the cracked rocks with glowing lines break if you hit them during the flame (about one second) or very fast. The rock should split into spinning pieces with dust and sparks, a short pause, a crack sound and a sharp vibration. Hitting one slowly still costs a shield.
 3. One cracked rock holds a sample: break the right one for the third star.
 4. Slingshot: Ceres has a brighter ring. Fly through it WITHOUT holding: "SLINGSHOT", the probe speeds up. If you hold, you lock on as usual.
-5. Shield back: if you lose a shield, go back and do one full lap around Earth: "SHIELD +1". Once per mission.
+5. Signal puzzle: after Relay, under the signal on the result card, answer it on the pad: tap = short, hold = long (3 short, 1 long). Each press echoes as a pulse; a mistake buzzes "no" and starts over; solving adds a new log line. "Next mission" never waits for it.
+6. Shield back: if you lose a shield, go back and do one full lap around Earth: "SHIELD +1". Once per mission.
 
 Tell us: do the rock breaks feel satisfying, is the flame window long enough, is the slingshot easy to understand?
 If something gets stuck, write which phone and what you did.
 
-Türkçe: Yeni GÖREV 5 · İTKİ. Amber kapsülü al, uçarken dokun: yakıtsız büyük itki. Çatlak taşları alevle ya da çok hızlı gelerek kır (parçalar, toz, kıvılcım). Ceres'in parlak halkasından basılı tutmadan geç: SAPAN, hızlanırsın. Kalkan kaybedersen Dünya etrafında tam bir tur at: KALKAN +1 (görevde bir kez).
+Türkçe: Yeni GÖREV 5 · İTKİ. Amber kapsülü al, uçarken dokun: yakıtsız büyük itki. Çatlak taşları alevle ya da çok hızlı gelerek kır (parçalar, toz, kıvılcım). Ceres'in parlak halkasından basılı tutmadan geç: SAPAN, hızlanırsın. Kalkan kaybedersen Dünya etrafında tam bir tur at: KALKAN +1 (görevde bir kez). Röle görevinin sonunda sinyale cevap ver: dokun = kısa, basılı tut = uzun.

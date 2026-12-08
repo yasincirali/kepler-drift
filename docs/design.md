@@ -94,8 +94,9 @@ look good): **slingshot** (sling bodies: cross the ring band without holding = s
 unchanged so it stays readable), **kick stage** (capsule arms the next tap: +5, no fuel, 0.8 s afterburn), **cracked rocks**
 (break during afterburn or at >= 5.5, one may hold a sample; otherwise a normal hit), **magnetosphere** (a full confirmed lap
 around Earth restores one shield, once per mission, only when one is missing). Test mission `Mission.Kick()` ("MISSION 5 ·
-KICK"): a sealed wall of cracked rocks, solvable with the stage or a Ceres slingshot. Next: signal-decoding puzzle between
-missions, relay-route mission type. Rejected: double-tap rocket, shooting rocks, upgrade shop in v1.
+KICK"): a sealed wall of cracked rocks, solvable with the stage or a Ceres slingshot. **Signal decoding** (`Core/SignalDecoder`):
+on a Signal docking card the player answers the pulse on a pad (tap = short, hold >= 13 frames = long); a mistake resets, solving
+adds a log line; optional, Next never waits. Next: relay-route mission type. Rejected: double-tap rocket, shooting rocks, upgrade shop in v1.
 Round 2 built (2026-12-07, owner: "story + graphics, animation, sfx, vfx; vibration must feel satisfying"):
 - **Signal beat** on the RELAY docking card: scrolling waveform, typed log, radio static, and the 3-short-1-long pulse on
   sound + haptic + HUD from one shared `Core/SignalPattern` (frame based, so the three channels cannot drift apart).
