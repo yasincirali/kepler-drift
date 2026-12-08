@@ -184,4 +184,62 @@ platform :ios do
     sh("echo TF_BUILD_NUMBER=#{next_build_number} >> $GITHUB_ENV") if ENV["GITHUB_ENV"]
     UI.success("Uploaded to TestFlight (Unity): #{version} (#{next_build_number})")
   end
+
+  # ── App Store version: open record, attach build, write notes, optionally submit ──
+  #
+  # Decision (owner 2026-12-08, "App Store versions automatic for all apps"): the
+  # TestFlight lane (`beta`) already uploads the build; this lane only does the ASC
+  # side (`skip_binary_upload`). Default `gonder:false` prepares the version and notes
+  # for the owner to review in ASC; submit and (manual) release are separate approvals.
+  # Screenshots, description and keywords are NOT touched (ASO is manual): only
+  # release_notes is written to the metadata folder.
+  #
+  # Usage: bundle exec fastlane surum_cikar version:1.2.0 [build:123] [gonder:true]
+  #   notlar: one text for all locales; else store_listing/ios/<lang>/whats_new.txt
+  #   diller: comma-separated ASC locales (default "en-US")
+  desc "ASC'de sürüm hazırla (not + build); gonder:true ile incelemeye gönder, yayın manuel"
+  lane :surum_cikar do |options|
+    api_key = asc_api_key
+    version = options[:version].to_s.strip
+    UI.user_error!("version: gerekli (örn. version:1.2.0)") unless version =~ /\A\d+\.\d+\.\d+\z/
+    gonder = options[:gonder].to_s == "true"
+    diller = (options[:diller] || "en-US").to_s.split(",").map(&:strip)
+
+    build = options[:build].to_s.strip
+    if build.empty?
+      build = latest_testflight_build_number(api_key: api_key, version: version).to_s
+      UI.user_error!("#{version} için TestFlight build'i bulunamadı") if build.empty? || build == "0"
+    end
+    UI.message("Sürüm #{version}, build #{build}")
+
+    kok = File.expand_path("../../store_listing", __dir__)
+    ortak = options[:notlar].to_s.strip
+    meta = File.expand_path("../build/asc_metadata", __dir__)
+    FileUtils.rm_rf(meta)
+    diller.each do |dil|
+      kisa = dil.split("-").first
+      dosya = [File.join(kok, "ios", kisa, "whats_new.txt"), File.join(kok, dil, "whats_new.txt")].find { |f| File.exist?(f) }
+      metin = ortak.empty? ? (dosya && File.read(dosya, encoding: "UTF-8").scrub("").strip) : ortak
+      if metin.to_s.empty?
+        UI.user_error!("#{dil} için sürüm notu yok (notlar: ver ya da store_listing/ios/#{kisa}/whats_new.txt yaz)")
+      end
+      FileUtils.mkdir_p(File.join(meta, dil))
+      File.write(File.join(meta, dil, "release_notes.txt"), metin)
+    end
+
+    upload_to_app_store(
+      api_key: api_key,
+      app_version: version,
+      build_number: build,
+      skip_binary_upload: true,
+      skip_screenshots: true,
+      metadata_path: meta,
+      force: true,
+      automatic_release: false,           # onaydan sonra yayın yasin'in tıkıyla
+      submit_for_review: gonder,
+      submission_information: { add_id_info_uses_idfa: options[:idfa].to_s == "true" },
+      precheck_include_in_app_purchases: false # API anahtarı IAP precheck yapamaz
+    )
+    UI.success(gonder ? "İncelemeye gönderildi: #{version} (#{build})" : "Hazırlandı (gönderilmedi): #{version} (#{build})")
+  end
 end
